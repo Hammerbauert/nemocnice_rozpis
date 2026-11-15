@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rozpis služeb</title>
+<link rel="stylesheet" href="style.css">
+<style id="page-style">@page { size: A4 landscape; margin: 8mm; }</style>
+</head>
+<body>
+<header class="topbar no-print">
+  <div class="brand">Rozpis služeb a provozu</div>
+  <div class="month-nav">
+    <button id="prevMonth" type="button" title="Předchozí měsíc">◀</button>
+    <span id="monthLabel"></span>
+    <button id="nextMonth" type="button" title="Další měsíc">▶</button>
+  </div>
+  <nav id="tabs" class="tabs"></nav>
+  <div id="status" class="status"></div>
+</header>
+<main id="main"><p class="loading">Načítám…</p></main>
+<dialog id="dlg"></dialog>
+<div id="toasts" class="toasts no-print"></div>
+<script src="vendor/exceljs.min.js"></script>
+<script src="defaults.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

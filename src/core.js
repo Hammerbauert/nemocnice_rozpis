@@ -1,0 +1,1091 @@
+/*
+ * Rozpis služeb a denního provozu – jádro (čistá logika, bez vazby na DOM).
+ *
+ * Používá se v prohlížeči (window.RozpisCore) i v testech (gjs, viz tests/).
+ *
+ * Datový model
+ * ------------
+ * settings (S):  zaměstnanci + kompetence, pozice denního provozu, týdenní rozpis
+ *                ambulancí, převod textů nepřítomností, …  (viz defaults.js)
+ * month (M):     data jednoho měsíce – načtený list nepřítomností (sheet), ruční
+ *                úpravy nepřítomností, služby, přiřazení denního provozu, poznámky.
+ * ctx:           makeContext(S, M) – kalendář + rozparsované nepřítomnosti + pomocné
+ *                funkce; předává se všem výpočtům.
+ *
+ * Půldny: AM = dopoledne, PM = odpoledne. Pozice Konz/JIP se obsazují po půldnech
+ * (zápis „Erb/Muš“ = dopoledne Erb, odpoledne Muš), ambulance mají pevný půlden.
+ */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  root.RozpisCore = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  // ------------------------------------------------------------------ konstanty
+  const MONTHS = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec',
+    'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
+  const DOW = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so']; // index = Date.getDay()
+  const ISO_DOW_LABEL = { 1: 'Po', 2: 'Út', 3: 'St', 4: 'Čt', 5: 'Pá', 6: 'So', 7: 'Ne' };
+  const HALVES = ['AM', 'PM'];
+  const HALF_LABEL = { AM: 'dop.', PM: 'odp.' };
+  const HALF_WORD = { AM: 'dopoledne', PM: 'odpoledne' };
+  const SERVICE_TYPES = ['ST', 'ML'];
+  const SERVICE_LABEL = { ST: 'Služba starší', ML: 'Služba mladší' };
+  const BASE_COMPS = [
+    { code: 'ST', label: 'Služba starší', short: 'Sl. st.' },
+    { code: 'ML', label: 'Služba mladší', short: 'Sl. ml.' },
+    { code: 'JIP_ST', label: 'JIP starší', short: 'JIP st.' },
+    { code: 'JIP_ML', label: 'JIP mladší', short: 'JIP ml.' },
+    { code: 'KONZ', label: 'Konziliář (Konz 1/2)', short: 'Konz' },
+    { code: 'ODD', label: 'Oddělení', short: 'Odd.' },
+  ];
+  const REQ_OPTIONS = [
+    { code: 'JIP_ST', label: 'JIP starší' },
+    { code: 'JIP', label: 'JIP starší nebo mladší' },
+    { code: 'KONZ', label: 'Konziliář' },
+  ];
+  const PREF_OPTIONS = [
+    { code: '', label: '—' },
+    { code: 'JIP', label: 'JIP' },
+    { code: 'KONZ', label: 'Konz' },
+    { code: 'ODD', label: 'Oddělení' },
+  ];
+  const BIG = 1e9; // zakázané přiřazení
+  const EMPTY_MANDATORY = 1e6; // cena za neobsazenou povinnou pozici
+
+  // ------------------------------------------------------------- pomocné funkce
+  function clone(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
+
+  /** Malá písmena, bez diakritiky, sjednocené mezery. */
+  function norm(s) {
+    return String(s == null ? '' : s)
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLowerCase().replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  /** Normalizace jména pro porovnávání: bez titulů, teček a diakritiky. */
+  function normName(s) {
+    return norm(s)
+      .replace(/\b(mudr|dr|doc|prof|as|ing|mgr|bc|phd|csc)\b\.?/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function slug(s) { return normName(s).replace(/ /g, '-') || 'x'; }
+
+  /** Deterministické „náhodné“ číslo 0–1 z textu (FNV-1a). */
+  function hashUnit(str) {
+    let x = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 0x01000193); }
+    x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12;
+    return (x >>> 0) / 4294967296;
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ------------------------------------------------------------------ kalendář
+  function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
+  function nextMonth(y, m) { return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 }; }
+  function prevMonth(y, m) { return m === 1 ? { y: y - 1, m: 12 } : { y, m: m - 1 }; }
+  function monthKey(y, m) { return y + '-' + String(m).padStart(2, '0'); }
+  function monthTitle(y, m) { return MONTHS[m - 1] + ' ' + y; }
+
+  /** Velikonoční neděle (gregoriánský kalendář). */
+  function easterSunday(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+    const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * mm + 114) / 31), day = ((h + l - 7 * mm + 114) % 31) + 1;
+    return new Date(y, month - 1, day);
+  }
+
+  /** Státní svátky ČR: klíč „M-D“ → název. */
+  function czechHolidays(y) {
+    const H = {
+      '1-1': 'Den obnovy samostatného českého státu', '5-1': 'Svátek práce', '5-8': 'Den vítězství',
+      '7-5': 'Den slovanských věrozvěstů Cyrila a Metoděje', '7-6': 'Den upálení mistra Jana Husa',
+      '9-28': 'Den české státnosti', '10-28': 'Den vzniku samostatného československého státu',
+      '11-17': 'Den boje za svobodu a demokracii', '12-24': 'Štědrý den', '12-25': '1. svátek vánoční',
+      '12-26': '2. svátek vánoční',
+    };
+    const es = easterSunday(y);
+    const gf = new Date(es); gf.setDate(es.getDate() - 2);
+    const em = new Date(es); em.setDate(es.getDate() + 1);
+    H[(gf.getMonth() + 1) + '-' + gf.getDate()] = 'Velký pátek';
+    H[(em.getMonth() + 1) + '-' + em.getDate()] = 'Velikonoční pondělí';
+    return H;
+  }
+
+  /**
+   * Kalendář měsíce. dayOverrides[den] = 'off' (volný den navíc) | 'work' (pracovní den).
+   * working = obsazuje se denní provoz.
+   */
+  function buildCalendar(y, m, dayOverrides) {
+    const H = czechHolidays(y);
+    const out = [];
+    for (let d = 1; d <= daysInMonth(y, m); d++) {
+      const dow = new Date(y, m - 1, d).getDay();
+      const weekend = dow === 0 || dow === 6;
+      const holiday = H[m + '-' + d] || null;
+      let working = !weekend && !holiday;
+      const ov = dayOverrides && dayOverrides[d];
+      if (ov === 'off') working = false;
+      else if (ov === 'work') working = true;
+      out.push({ day: d, dow, isoDow: dow === 0 ? 7 : dow, dowName: DOW[dow], weekend, holiday, working, override: ov || null });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- zaměstnanci
+  function fullName(e) { return e ? ((e.title ? e.title + ' ' : '') + e.surname) : ''; }
+  function hasComp(e, code) { return !!(e && e.comp && e.comp.indexOf(code) >= 0); }
+  function clinicComp(name) { return 'A:' + String(name || '').trim(); }
+  function worksOn(e, c) { return !Array.isArray(e.workdays) || e.workdays.indexOf(c.isoDow) >= 0; }
+  function isActive(e) { return e && e.active !== false; }
+
+  /** Funkce text → zaměstnanec (podle příjmení, zkratky, jiných jmen). */
+  function buildMatcher(S) {
+    const map = new Map();
+    const put = (k, e) => {
+      if (!k) return;
+      if (map.has(k) && map.get(k) !== e) map.set(k, null); // nejednoznačné
+      else map.set(k, e);
+    };
+    for (const e of S.employees || []) {
+      put(normName(e.surname), e);
+      put(normName(e.abbr), e);
+      put(normName(fullName(e)), e);
+      for (const a of e.aliases || []) put(normName(a), e);
+    }
+    return function match(text) {
+      const n = normName(text);
+      if (!n) return null;
+      if (map.has(n)) return map.get(n) || null;
+      const parts = n.split(' ');
+      if (parts.length > 1) {
+        for (const p of [parts[parts.length - 1], parts[0]]) {
+          if (map.has(p) && map.get(p)) return map.get(p);
+        }
+      }
+      return null;
+    };
+  }
+
+  function makeAbbr(surname, taken) {
+    const s = String(surname || '').trim();
+    const base = s.slice(0, 3) || 'X';
+    let cand = base, i = 2;
+    const takenN = new Set((taken || []).map(norm));
+    while (takenN.has(norm(cand))) cand = base + (i++);
+    return cand;
+  }
+
+  function newEmployee(S, surname) {
+    const ids = new Set((S.employees || []).map(e => e.id));
+    let id = slug(surname), i = 2;
+    while (ids.has(id)) id = slug(surname) + '-' + (i++);
+    return {
+      id, surname: String(surname || '').trim(), title: 'Dr.',
+      abbr: makeAbbr(surname, (S.employees || []).map(e => e.abbr)),
+      aliases: [], comp: [], workdays: [1, 2, 3, 4, 5], pref: '', maxServices: null, active: true,
+    };
+  }
+
+  // ------------------------------------------------------- nastavení / měsíc
+  function defaultSettings() {
+    const d = (typeof globalThis !== 'undefined' && globalThis.ROZPIS_DEFAULTS) || {};
+    return normalizeSettings(clone(d));
+  }
+
+  /** Doplní chybějící položky nastavení (např. po aktualizaci aplikace). */
+  function normalizeSettings(S) {
+    S = S || {};
+    if (!S.department) S.department = 'NEUROLOGIE';
+    if (S.jipMin == null) S.jipMin = 2;
+    if (S.oddMin == null) S.oddMin = 2;
+    if (S.showOdd == null) S.showOdd = true;
+    if (!Array.isArray(S.positions) || !S.positions.length) {
+      S.positions = [
+        { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true },
+        { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true },
+        { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false },
+        { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true },
+        { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true },
+      ];
+    }
+    if (!Array.isArray(S.employees)) S.employees = [];
+    for (const e of S.employees) {
+      if (!e.id) e.id = slug(e.surname);
+      if (!Array.isArray(e.comp)) e.comp = [];
+      if (!Array.isArray(e.aliases)) e.aliases = [];
+      if (!Array.isArray(e.workdays)) e.workdays = [1, 2, 3, 4, 5];
+      if (e.title == null) e.title = 'Dr.';
+      if (!e.abbr) e.abbr = makeAbbr(e.surname, S.employees.filter(x => x !== e).map(x => x.abbr));
+      if (e.pref == null) e.pref = '';
+      if (e.active == null) e.active = true;
+      if (e.maxServices === undefined) e.maxServices = null;
+    }
+    if (!Array.isArray(S.clinics)) S.clinics = [];
+    S.clinics.forEach((a, i) => { if (!a.id) a.id = 'a' + Date.now().toString(36) + i; if (!a.half) a.half = 'AM'; if (!a.dow) a.dow = 1; });
+    if (!Array.isArray(S.absenceLabels)) S.absenceLabels = [];
+    if (!Array.isArray(S.ignoreTexts)) S.ignoreTexts = [];
+    if (!Array.isArray(S.ignoreColumns)) S.ignoreColumns = [];
+    if (S.googleUrl == null) S.googleUrl = '';
+    return S;
+  }
+
+  function newMonth(y, m) {
+    return {
+      year: y, month: m, source: null, sheet: null, sheetNext: null,
+      absOverrides: {}, dayOverrides: {}, services: {}, prevLast: { ST: null, ML: null },
+      assign: {}, notes: {}, seed: 0,
+    };
+  }
+
+  // ---------------------------------------------------------- listy (xlsx)
+  const MONTH_STEMS = MONTHS.map(norm);
+
+  /** Z názvu listu („listopad26“, „duben2026“, „srpen26q“) určí měsíc a rok. */
+  function sheetMonth(name) {
+    const n = norm(name);
+    let best = -1, bestLen = 0;
+    MONTH_STEMS.forEach((s, i) => { if (n.indexOf(s) >= 0 && s.length > bestLen) { best = i; bestLen = s.length; } });
+    if (best < 0) return null;
+    const ym = n.match(/(\d{4}|\d{2})(?!\d)/);
+    let year = null;
+    if (ym) { year = parseInt(ym[1], 10); if (year < 100) year += 2000; }
+    return { month: best + 1, year };
+  }
+
+  function findMonthSheet(names, y, m) {
+    let fallback = null;
+    for (const nm of names || []) {
+      const sm = sheetMonth(nm);
+      if (!sm || sm.month !== m) continue;
+      if (sm.year === y) return nm;
+      if (sm.year == null && !fallback) fallback = nm;
+    }
+    return fallback;
+  }
+
+  /** Návrh názvu listu podle zvyklosti tabulky („listopad26“). */
+  function guessSheetName(y, m) { return MONTHS[m - 1] + String(y).slice(-2); }
+
+  function excelValueText(v) {
+    if (v == null) return '';
+    if (v instanceof Date) return v.getUTCDate() + '.' + (v.getUTCMonth() + 1) + '.' + v.getUTCFullYear();
+    if (typeof v === 'object') {
+      if (Array.isArray(v.richText)) return v.richText.map(r => r.text).join('');
+      if ('result' in v) return excelValueText(v.result);
+      if ('text' in v) return String(v.text);
+      return '';
+    }
+    return String(v);
+  }
+
+  function excelFillKey(fill) {
+    if (!fill || fill.type !== 'pattern' || !fill.pattern || fill.pattern === 'none') return null;
+    const c = fill.fgColor || fill.bgColor;
+    if (!c) return null;
+    if (c.argb) return 'FF' + String(c.argb).slice(-6).toUpperCase();
+    if (c.theme != null) return 'theme:' + c.theme + (c.tint ? ':' + Math.round(c.tint * 100) : '');
+    if (c.indexed != null) return 'indexed:' + c.indexed;
+    return null;
+  }
+
+  function trimRow(cells) {
+    let n = cells.length;
+    while (n > 0 && !cells[n - 1].v && !cells[n - 1].fill) n--;
+    return cells.slice(0, n);
+  }
+
+  /** ExcelJS worksheet → jednoduchý model {name, rows: [[{v, fill}]]}. */
+  function modelFromExcelJS(ws, maxRows, maxCols) {
+    const nr = Math.min(ws.rowCount || 0, maxRows || 80);
+    const nc = Math.min(ws.columnCount || 0, maxCols || 80);
+    const rows = [];
+    for (let r = 1; r <= nr; r++) {
+      const row = ws.getRow(r);
+      const cells = [];
+      for (let c = 1; c <= nc; c++) {
+        const cell = row.getCell(c);
+        cells.push({ v: excelValueText(cell.value), fill: excelFillKey(cell.fill) });
+      }
+      rows.push(trimRow(cells));
+    }
+    return { name: ws.name, rows };
+  }
+
+  /** Odpověď Google gviz (JSON) → model listu (bez barev). */
+  function modelFromGviz(name, ...responses) {
+    const rows = [];
+    for (const resp of responses) {
+      const rr = (resp && resp.table && resp.table.rows) || [];
+      for (const r of rr) {
+        rows.push(trimRow((r.c || []).map(c => ({
+          v: c == null ? '' : (c.f != null ? String(c.f) : (c.v == null ? '' : String(c.v))),
+          fill: null,
+        }))));
+      }
+    }
+    return { name, rows };
+  }
+
+  function cellText(cell) {
+    return cell && cell.v != null ? String(cell.v).replace(/ /g, ' ').trim() : '';
+  }
+
+  function parseDayCell(cell) {
+    const t = cellText(cell);
+    const m = t.match(/^(\d{1,2})(?:[.,]0+)?(?:\.|$|\s)/);
+    if (!m) return null;
+    const d = parseInt(m[1], 10);
+    return d >= 1 && d <= 31 ? d : null;
+  }
+
+  function isWhiteFill(f) { return !f || f === 'FFFFFFFF' || f === 'theme:0' || f === 'indexed:64' || f === 'indexed:9'; }
+
+  /**
+   * Rozparsuje list nepřítomností: 1. řádek = jména, 1. sloupec = den v měsíci.
+   * Nepřítomnost = neprázdný text v buňce nebo barevná výplň odlišná od výplně
+   * řádku (víkendy jsou v tabulce šedé celé).
+   * Výsledek: absences[empId][den] = {label, colored}; neznámá jména pod klíčem '?jméno'.
+   */
+  function parseAbsenceSheet(model, S) {
+    const rows = (model && model.rows) || [];
+    const match = buildMatcher(S);
+    let hdrIdx = 0, best = -1;
+    for (let r = 0; r < Math.min(6, rows.length); r++) {
+      const cells = rows[r].slice(1);
+      const matched = cells.filter(c => match(cellText(c))).length;
+      const texts = cells.filter(c => { const t = cellText(c); return t && isNaN(Number(t)); }).length;
+      const score = matched * 10 + texts;
+      if (score > best) { best = score; hdrIdx = r; }
+    }
+    const header = rows[hdrIdx] || [];
+    const cols = [];
+    const unknownNames = [];
+    const skip = new Set((S.ignoreColumns || []).map(normName));
+    header.forEach((cell, j) => {
+      if (j === 0) return;
+      const t = cellText(cell);
+      if (!t || skip.has(normName(t))) return;
+      const e = match(t);
+      cols.push({ col: j, name: t, empId: e ? e.id : null });
+      if (!e) unknownNames.push(t);
+    });
+    const ignore = (S.ignoreTexts || []).map(norm).filter(Boolean);
+    const absences = {};
+    const days = [];
+    for (let r = hdrIdx + 1; r < rows.length; r++) {
+      const row = rows[r];
+      const day = parseDayCell(row[0]);
+      if (!day || days.indexOf(day) >= 0) continue;
+      days.push(day);
+      const cnt = {};
+      for (const { col } of cols) { const f = (row[col] && row[col].fill) || ''; cnt[f] = (cnt[f] || 0) + 1; }
+      let dom = '', domN = -1;
+      for (const f in cnt) if (cnt[f] > domN) { dom = f; domN = cnt[f]; }
+      for (const { col, name, empId } of cols) {
+        const cell = row[col] || {};
+        let label = cellText(cell);
+        const f = cell.fill || '';
+        const colored = !!f && f !== dom && !isWhiteFill(f);
+        if (label && ignore.some(ig => norm(label).indexOf(ig) === 0)) label = '';
+        if (!label && !colored) continue;
+        const key = empId || ('?' + name);
+        (absences[key] = absences[key] || {})[day] = { label, colored };
+      }
+    }
+    return { absences, unknownNames, columns: cols, days: days.length };
+  }
+
+  // ------------------------------------------------------------------ kontext
+  function makeContext(S, M) {
+    const cal = buildCalendar(M.year, M.month, M.dayOverrides);
+    const parsed = M.sheet ? parseAbsenceSheet(M.sheet, S) : { absences: {}, unknownNames: [], columns: [], days: 0 };
+    const nx = nextMonth(M.year, M.month);
+    const parsedNext = M.sheetNext ? parseAbsenceSheet(M.sheetNext, S) : null;
+    const byId = {};
+    for (const e of S.employees) byId[e.id] = e;
+    return {
+      S, M, cal, byId, parsed,
+      absRaw: parsed.absences,
+      absNext: parsedNext ? parsedNext.absences : null,
+      next: nx, calNext: buildCalendar(nx.y, nx.m, null),
+    };
+  }
+
+  function abbrOf(ctx, id) { const e = ctx.byId[id]; return e ? e.abbr : (id ? '?' + id : ''); }
+
+  /** Platná nepřítomnost (včetně ručních úprav): null | {kind: 'D'|'AM'|'PM', label, colored, manual}. */
+  function absenceOf(ctx, empId, day) {
+    const ovm = ctx.M.absOverrides && ctx.M.absOverrides[empId];
+    const ov = ovm && ovm[day];
+    const raw = ctx.absRaw[empId] && ctx.absRaw[empId][day];
+    if (ov === 'NONE') return null;
+    if (ov === 'D' || ov === 'AM' || ov === 'PM') {
+      return { kind: ov, label: raw ? raw.label : '', colored: raw ? raw.colored : false, manual: true };
+    }
+    if (raw) return { kind: 'D', label: raw.label, colored: raw.colored, manual: false };
+    return null;
+  }
+
+  function isAbsentHalf(ctx, empId, day, half) {
+    const a = absenceOf(ctx, empId, day);
+    return !!a && (a.kind === 'D' || a.kind === half);
+  }
+
+  /** Kdo má službu v daný den (den 0 = poslední den předchozího měsíce). */
+  function servicePeople(ctx, day) {
+    if (day === 0) { const p = ctx.M.prevLast || {}; return [p.ST, p.ML].filter(Boolean); }
+    const s = ctx.M.services && ctx.M.services[day];
+    return s ? [s.ST, s.ML].filter(Boolean) : [];
+  }
+
+  function isPostService(ctx, empId, day) { return servicePeople(ctx, day - 1).indexOf(empId) >= 0; }
+
+  /** Proč zaměstnanec nemůže mít denní pozici v daném půldni (prázdné pole = může). */
+  function dailyBlockers(ctx, e, c, half) {
+    const r = [];
+    if (!isActive(e)) r.push('neaktivní');
+    if (!worksOn(e, c)) r.push('v tento den nepracuje');
+    const a = absenceOf(ctx, e.id, c.day);
+    if (a && (a.kind === 'D' || a.kind === half)) r.push('nepřítomen' + (a.label ? ' (' + a.label + ')' : ''));
+    if (isPostService(ctx, e.id, c.day)) r.push('po službě');
+    return r;
+  }
+
+  // -------------------------------------------------------- pozice daného dne
+  function posGroup(p) { return String(p.req || '').indexOf('JIP') === 0 ? 'JIP' : 'KONZ'; }
+
+  /** Všechna místa (pozice × půlden) pracovního dne. */
+  function daySlots(ctx, c) {
+    const slots = [];
+    for (const p of ctx.S.positions) {
+      for (const h of HALVES) slots.push({ key: p.id, half: h, kind: 'POS', pos: p, mandatory: !!p.mandatory, group: posGroup(p), label: p.label });
+    }
+    for (const a of ctx.S.clinics || []) {
+      if (a.dow === c.isoDow && a.name) {
+        slots.push({ key: 'C:' + a.id, half: a.half, kind: 'CLINIC', clinic: a, mandatory: true, group: 'CLINIC', label: a.name });
+      }
+    }
+    return slots;
+  }
+
+  function canDo(e, slot) {
+    if (slot.kind === 'CLINIC') return hasComp(e, clinicComp(slot.clinic.name));
+    const req = slot.pos.req;
+    if (req === 'JIP') return hasComp(e, 'JIP_ST') || hasComp(e, 'JIP_ML');
+    return hasComp(e, req);
+  }
+
+  function slotTitle(s) { return s.label + ' (' + HALF_LABEL[s.half] + ')'; }
+
+  // ---------------------------------------------- přiřazovací problém (Kuhn–Munkres)
+  /** Minimální přiřazení: cost n×m, n ≤ m. Vrací pro každý řádek index sloupce. */
+  function hungarian(cost) {
+    const n = cost.length;
+    if (!n) return [];
+    const m = cost[0].length;
+    const INF = Infinity;
+    const u = new Float64Array(n + 1), v = new Float64Array(m + 1);
+    const p = new Int32Array(m + 1), way = new Int32Array(m + 1);
+    for (let i = 1; i <= n; i++) {
+      p[0] = i;
+      let j0 = 0;
+      const minv = new Float64Array(m + 1).fill(INF);
+      const used = new Uint8Array(m + 1);
+      do {
+        used[j0] = 1;
+        const i0 = p[j0];
+        let delta = INF, j1 = 0;
+        const row = cost[i0 - 1];
+        for (let j = 1; j <= m; j++) {
+          if (used[j]) continue;
+          const cur = row[j - 1] - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (let j = 0; j <= m; j++) {
+          if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
+        }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    const ans = new Array(n).fill(-1);
+    for (let j = 1; j <= m; j++) if (p[j]) ans[p[j] - 1] = j - 1;
+    return ans;
+  }
+
+  // ------------------------------------------------- návrh denního provozu
+  /**
+   * Navrhne obsazení Konz/JIP/ambulancí/oddělení pro všechny pracovní dny.
+   * Ručně zamčené buňky (lock) zůstanou beze změny. opts.seed > 0 = jiná varianta.
+   * Každý půlden se řeší jako optimální přiřazení (maďarská metoda); cena zohledňuje
+   * kompetence, dostupnost, preference, kontinuitu (stejný lékař celý den / další den
+   * na JIP) a rovnoměrné rozložení během měsíce.
+   */
+  function proposeDaily(ctx, opts) {
+    opts = opts || {};
+    const S = ctx.S, M = ctx.M;
+    const seed = opts.seed || 0;
+    const noise = seed ? 8 : 0;
+    const old = M.assign || {};
+    const out = {};
+    // zamčené buňky převezmeme
+    for (const d in old) {
+      for (const k in old[d]) {
+        const v = old[d][k];
+        if (v && v.lock) (out[d] = out[d] || {})[k] = clone(v);
+      }
+    }
+    const cnt = { JIP: {}, KONZ: {}, CLINIC: {}, ODD: {} };
+    const inc = (g, id, x) => { cnt[g][id] = (cnt[g][id] || 0) + (x || 1); };
+    const emps = S.employees.filter(isActive);
+    let prevDayA = null;
+
+    for (const c of ctx.cal) {
+      if (!c.working) {
+        if (out[c.day]) {
+          for (const k in out[c.day]) if (!out[c.day][k].lock) delete out[c.day][k];
+        }
+        continue;
+      }
+      const dA = out[c.day] = out[c.day] || {};
+      const slots = daySlots(ctx, c);
+      for (const s of slots) if (!(dA[s.key] && dA[s.key].lock)) dA[s.key] = { AM: null, PM: null, lock: false };
+
+      // kontinuita s předchozím pracovním dnem
+      const prevJip = new Set(), prevSlot = new Set();
+      if (prevDayA) {
+        for (const p of S.positions) {
+          const v = prevDayA[p.id];
+          if (!v) continue;
+          for (const h of HALVES) {
+            if (!v[h]) continue;
+            if (posGroup(p) === 'JIP') prevJip.add(v[h]);
+            prevSlot.add(v[h] + '|' + p.id);
+          }
+        }
+      }
+      const lockedBusy = { AM: new Set(), PM: new Set() };
+      for (const s of slots) {
+        const v = dA[s.key];
+        if (v && v.lock && v[s.half]) lockedBusy[s.half].add(v[s.half]);
+      }
+      const lockedOdd = new Set(dA.ODD && dA.ODD.lock ? dA.ODD.ids || [] : []);
+      const usual = { AM: new Set(), PM: new Set() };
+      for (const s of slots) if (s.kind === 'CLINIC' && s.clinic.usual) usual[s.half].add(s.clinic.usual);
+
+      const slotCost = (s, e, h, other, pass) => {
+        if (!canDo(e, s)) return BIG;
+        if (s.group === 'JIP' && lockedOdd.has(e.id)) return BIG;
+        let cost = 10;
+        const pref = e.pref || '';
+        if (s.kind === 'CLINIC') {
+          if (s.clinic.usual === e.id) cost -= 50;
+          cost += 3 * (cnt.CLINIC[e.id] || 0);
+        } else if (s.group === 'JIP') {
+          if (pref === 'JIP') cost -= 30; else if (pref) cost += 15;
+          if (prevJip.has(e.id)) cost -= 20;
+          if (prevSlot.has(e.id + '|' + s.key)) cost -= 8;
+          if (pref !== 'JIP') cost += 0.5 * (cnt.JIP[e.id] || 0); // stálé lékaře JIP nevyrovnáváme
+        } else {
+          if (pref === 'KONZ') cost -= 30; else if (pref) cost += 15;
+          if (prevSlot.has(e.id + '|' + s.key)) cost += 2;
+          cost += 4 * (cnt.KONZ[e.id] || 0);
+        }
+        if (other) {
+          const os = other.byPerson[e.id];
+          if (os === s.key) cost -= 40; // stejné místo celý den
+          else if (os && s.kind === 'POS') cost += 15; // druhý půlden jinde → rozdělení
+        } else if (pass === 0 && s.kind === 'POS') {
+          if (usual[h === 'AM' ? 'PM' : 'AM'].has(e.id)) cost += 15;
+        }
+        if (!s.mandatory) cost += 15;
+        // šum varianty: stejný pro oba půldny, aby se místo zbytečně nedělilo
+        if (noise) cost += hashUnit(seed + '|' + c.day + '|' + e.id + '|' + s.key) * noise;
+        return cost;
+      };
+
+      const solveHalf = (h, other, pass) => {
+        const rows = slots.filter(s => s.half === h && !(dA[s.key] && dA[s.key].lock));
+        const res = { bySlot: {}, byPerson: {} };
+        if (!rows.length) return res;
+        const people = emps.filter(e => !lockedBusy[h].has(e.id) && dailyBlockers(ctx, e, c, h).length === 0);
+        const nP = people.length, nR = rows.length;
+        const cost = rows.map((s, i) => {
+          const row = new Array(nP + nR);
+          for (let j = 0; j < nP; j++) row[j] = slotCost(s, people[j], h, other, pass);
+          for (let j = 0; j < nR; j++) row[nP + j] = j === i ? (s.mandatory ? EMPTY_MANDATORY : 0) : BIG;
+          return row;
+        });
+        hungarian(cost).forEach((j, i) => {
+          if (j >= 0 && j < nP && cost[i][j] < BIG / 2) {
+            res.bySlot[rows[i].key] = people[j].id;
+            res.byPerson[people[j].id] = rows[i].key;
+          }
+        });
+        return res;
+      };
+
+      const res = { AM: null, PM: null };
+      for (let pass = 0; pass < 2; pass++) {
+        res.AM = solveHalf('AM', res.PM, pass);
+        res.PM = solveHalf('PM', res.AM, pass);
+      }
+      for (const s of slots) {
+        const v = dA[s.key];
+        if (v.lock) continue;
+        v[s.half] = res[s.half].bySlot[s.key] || null;
+      }
+      // nepovinné místo obsazené jen na půl dne doplnit stejným lékařem, je-li volný
+      for (const p of S.positions) {
+        const v = dA[p.id];
+        if (p.mandatory || !v || v.lock || !!v.AM === !!v.PM) continue;
+        const id = v.AM || v.PM, h = v.AM ? 'PM' : 'AM';
+        const e = ctx.byId[id];
+        const busyThere = slots.some(s => s.half === h && dA[s.key] && dA[s.key][h] === id);
+        if (!busyThere && !lockedBusy[h].has(id) && dailyBlockers(ctx, e, c, h).length === 0) v[h] = id;
+      }
+
+      // oddělení: zbývající lékaři s kompetencí, kteří ten den nejsou na JIP
+      const jipIds = new Set(), busy = { AM: new Set(), PM: new Set() };
+      for (const s of slots) {
+        const id = dA[s.key] && dA[s.key][s.half];
+        if (!id) continue;
+        busy[s.half].add(id);
+        if (s.group === 'JIP') jipIds.add(id);
+      }
+      if (!(dA.ODD && dA.ODD.lock)) {
+        const ids = emps.filter(e => hasComp(e, 'ODD') && !jipIds.has(e.id) &&
+          HALVES.some(h => !busy[h].has(e.id) && dailyBlockers(ctx, e, c, h).length === 0)).map(e => e.id);
+        dA.ODD = { ids, lock: false };
+      }
+      // počty pro vyrovnávání
+      const jipDay = new Set();
+      for (const s of slots) {
+        const id = dA[s.key] && dA[s.key][s.half];
+        if (!id) continue;
+        if (s.group === 'JIP') jipDay.add(id);
+        else if (s.group === 'KONZ') inc('KONZ', id);
+        else inc('CLINIC', id);
+      }
+      jipDay.forEach(id => inc('JIP', id));
+      for (const id of dA.ODD.ids || []) inc('ODD', id);
+      prevDayA = dA;
+    }
+    return out;
+  }
+
+  // --------------------------------------------------------------- služby
+  /**
+   * Načte služby z vloženého textu (zkopírované řádky z tabulky):
+   * „den [den v týdnu] služba-starší služba-mladší“, oddělené tabulátorem / středníkem.
+   * Bez sloupce s dnem se řádky berou postupně od 1. dne.
+   */
+  function parseServicesText(text, ctx) {
+    const match = buildMatcher(ctx.S);
+    const lines = String(text || '').split(/\r?\n/);
+    const services = {};
+    const problems = [];
+    const n = ctx.cal.length;
+    const dowN = DOW.map(norm);
+    let seq = 0;
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      const hasTab = line.indexOf('\t') >= 0;
+      if (!line.trim() && !hasTab) continue;
+      let cells = (hasTab ? line.split('\t') : line.split(/;|,|\s{2,}/)).map(s => s.trim());
+      let day = null;
+      if (cells.length && /^\d{1,2}(\.|$)/.test(cells[0])) { day = parseInt(cells[0], 10); cells = cells.slice(1); }
+      cells = cells.filter(x => dowN.indexOf(norm(x)) < 0);
+      const anyName = cells.some(x => x && match(x));
+      if (day == null && !anyName && cells.some(Boolean)) continue; // záhlaví apod.
+      if (day == null) day = ++seq; else seq = day;
+      if (day < 1 || day > n) { problems.push('Řádek ' + (li + 1) + ': den ' + day + ' není v tomto měsíci'); continue; }
+      const out = { ST: null, ML: null };
+      SERVICE_TYPES.forEach((t, i) => {
+        const raw = cells[i] || '';
+        if (!raw) return;
+        const e = match(raw);
+        if (e) out[t] = e.id;
+        else problems.push(day + '. ' + (t === 'ST' ? 'starší' : 'mladší') + ': nerozpoznané jméno „' + raw + '“');
+      });
+      services[day] = out;
+    }
+    return { services, problems };
+  }
+
+  /** Kandidáti na službu (pro výběr i automatické doplnění). */
+  function serviceBlockers(ctx, e, day, type, services) {
+    const sv = services || ctx.M.services || {};
+    const has = (d, id) => {
+      if (d === 0) { const p = ctx.M.prevLast || {}; return p.ST === id || p.ML === id; }
+      const s = sv[d];
+      return !!s && (s.ST === id || s.ML === id);
+    };
+    const r = [];
+    if (!isActive(e)) r.push('neaktivní');
+    if (!hasComp(e, type)) r.push('nemá kompetenci');
+    const a = absenceOf(ctx, e.id, day);
+    if (a) r.push('nepřítomen' + (a.label ? ' (' + a.label + ')' : '') + (a.kind !== 'D' ? ' ' + HALF_WORD[a.kind] : ''));
+    if (has(day - 1, e.id)) r.push('má službu předchozí den');
+    if (has(day + 1, e.id)) r.push('má službu následující den');
+    const other = sv[day] && sv[day][type === 'ST' ? 'ML' : 'ST'];
+    if (other === e.id) r.push('má ten den druhou službu');
+    return r;
+  }
+
+  /** Doplní prázdné služby (nejvíce omezené dny první, rovnoměrně mezi lékaře). */
+  function fillServices(ctx, opts) {
+    opts = opts || {};
+    const S = ctx.S;
+    const rnd = mulberry32((opts.seed || 1) * 104729 + 3);
+    const sv = clone(ctx.M.services || {});
+    const count = {}, wk = {};
+    const total = id => (count[id] || 0);
+    for (const d in sv) {
+      for (const t of SERVICE_TYPES) {
+        const id = sv[d] && sv[d][t];
+        if (!id) continue;
+        count[id] = (count[id] || 0) + 1;
+        const c = ctx.cal[d - 1];
+        if (c && !c.working) wk[id] = (wk[id] || 0) + 1;
+      }
+    }
+    const todo = [];
+    for (const c of ctx.cal) for (const t of SERVICE_TYPES) if (!(sv[c.day] && sv[c.day][t])) todo.push({ c, t });
+    const candidates = ({ c, t }) => S.employees.filter(e =>
+      serviceBlockers(ctx, e, c.day, t, sv).length === 0 &&
+      (e.maxServices == null || e.maxServices === '' || total(e.id) < Number(e.maxServices)));
+    const filled = [];
+    while (todo.length) {
+      let bi = 0, bc = null;
+      todo.forEach((x, i) => { const cs = candidates(x); if (!bc || cs.length < bc.length) { bc = cs; bi = i; } });
+      const x = todo.splice(bi, 1)[0];
+      if (!bc.length) continue;
+      const near = (e, d) => [d - 2, d + 2].some(dd => sv[dd] && (sv[dd].ST === e.id || sv[dd].ML === e.id));
+      const score = e => 10 * total(e.id) + (x.c.working ? 0 : 6 * (wk[e.id] || 0)) + (near(e, x.c.day) ? 4 : 0) + rnd() * 3;
+      bc.sort((a, b) => score(a) - score(b));
+      const id = bc[0].id;
+      sv[x.c.day] = sv[x.c.day] || { ST: null, ML: null };
+      sv[x.c.day][x.t] = id;
+      count[id] = total(id) + 1;
+      if (!x.c.working) wk[id] = (wk[id] || 0) + 1;
+      filled.push({ day: x.c.day, type: x.t, id });
+    }
+    return { services: sv, filled };
+  }
+
+  // ------------------------------------------------------------- kontrola
+  /** Kontrola celého měsíce. Vrací [{day, key, half, sev: 'error'|'warn', msg, empId}]. */
+  function checkMonth(ctx) {
+    const S = ctx.S, M = ctx.M;
+    const P = [];
+    const add = (day, key, half, sev, msg, empId) => P.push({ day, key, half, sev, msg, empId: empId || null });
+    const anyComp = code => S.employees.some(e => isActive(e) && hasComp(e, code));
+
+    for (const c of ctx.cal) {
+      const d = c.day;
+      const sv = (M.services && M.services[d]) || {};
+      for (const t of SERVICE_TYPES) {
+        const id = sv[t];
+        const L = SERVICE_LABEL[t];
+        if (!id) { add(d, 'S:' + t, null, 'error', L + ': neobsazeno'); continue; }
+        const e = ctx.byId[id];
+        if (!e) { add(d, 'S:' + t, null, 'error', L + ': neznámý zaměstnanec'); continue; }
+        if (!hasComp(e, t)) add(d, 'S:' + t, null, 'error', L + ': ' + fullName(e) + ' nemá kompetenci', id);
+        if (!isActive(e)) add(d, 'S:' + t, null, 'warn', L + ': ' + fullName(e) + ' je neaktivní', id);
+        const a = absenceOf(ctx, id, d);
+        if (a) {
+          add(d, 'S:' + t, null, a.kind === 'AM' ? 'warn' : 'error',
+            L + ': ' + fullName(e) + ' je nepřítomen' + (a.label ? ' (' + a.label + ')' : '') + (a.kind !== 'D' ? ' – ' + HALF_WORD[a.kind] : ''), id);
+        }
+        if (isPostService(ctx, id, d)) add(d, 'S:' + t, null, 'error', L + ': ' + fullName(e) + ' má službu i předchozí den', id);
+      }
+      if (sv.ST && sv.ST === sv.ML) add(d, 'S:ML', null, 'error', 'Stejný lékař má službu starší i mladší', sv.ST);
+
+      const dA = (M.assign && M.assign[d]) || {};
+      if (!c.working) {
+        const any = Object.keys(dA).some(k => k === 'ODD' ? (dA.ODD.ids || []).length : dA[k] && (dA[k].AM || dA[k].PM));
+        if (any) add(d, null, null, 'warn', 'Víkend/svátek: denní provoz se neobsazuje (záznamy se ignorují)');
+        continue;
+      }
+      const slots = daySlots(ctx, c);
+      const used = { AM: {}, PM: {} };
+      const jip = { AM: [], PM: [] };
+      for (const s of slots) {
+        const v = dA[s.key] || {};
+        const id = v[s.half];
+        const L = slotTitle(s);
+        if (!id) {
+          if (s.mandatory) {
+            let msg = L + ': neobsazeno';
+            if (s.kind === 'CLINIC' && !anyComp(clinicComp(s.clinic.name))) msg += ' – nikdo nemá kompetenci „' + s.clinic.name + '“ (Nastavení)';
+            add(d, s.key, s.half, 'error', msg);
+          }
+          continue;
+        }
+        const e = ctx.byId[id];
+        if (!e) { add(d, s.key, s.half, 'error', L + ': neznámý zaměstnanec'); continue; }
+        if (!canDo(e, s)) add(d, s.key, s.half, 'error', L + ': ' + e.abbr + ' nemá kompetenci', id);
+        for (const b of dailyBlockers(ctx, e, c, s.half)) {
+          add(d, s.key, s.half, b === 'v tento den nepracuje' ? 'warn' : 'error', L + ': ' + e.abbr + ' – ' + b, id);
+        }
+        (used[s.half][id] = used[s.half][id] || []).push(s);
+        if (s.group === 'JIP') jip[s.half].push(e);
+      }
+      for (const h of HALVES) {
+        for (const id in used[h]) {
+          const list = used[h][id];
+          if (list.length < 2) continue;
+          const names = list.map(s => s.label).join(' + ');
+          const clinic = list.some(s => s.kind === 'CLINIC');
+          for (const s of list) {
+            add(d, s.key, h, 'error', abbrOf(ctx, id) + ' má současně ' + names + ' (' + HALF_LABEL[h] + ')' +
+              (clinic ? ' – v době ambulance nelze jiná pozice' : ''), id);
+          }
+        }
+        const j = jip[h];
+        if (j.length < S.jipMin) add(d, 'JIP', h, 'error', 'JIP (' + HALF_LABEL[h] + '): obsazeno ' + j.length + ' z min. ' + S.jipMin);
+        if (j.length && !j.some(e => hasComp(e, 'JIP_ST'))) add(d, 'JIP', h, 'error', 'JIP (' + HALF_LABEL[h] + '): chybí lékař s kompetencí JIP starší');
+      }
+      const odd = (dA.ODD && dA.ODD.ids) || [];
+      const jipIds = new Set(jip.AM.concat(jip.PM).map(e => e.id));
+      for (const id of odd) {
+        const e = ctx.byId[id];
+        if (!e) { add(d, 'ODD', null, 'error', 'Oddělení: neznámý zaměstnanec'); continue; }
+        if (jipIds.has(id)) add(d, 'ODD', null, 'error', 'Oddělení: ' + e.abbr + ' má ten den JIP', id);
+        if (!hasComp(e, 'ODD')) add(d, 'ODD', null, 'warn', 'Oddělení: ' + e.abbr + ' nemá kompetenci', id);
+        const blk = HALVES.map(h => dailyBlockers(ctx, e, c, h));
+        if (blk[0].length && blk[1].length) add(d, 'ODD', null, 'error', 'Oddělení: ' + e.abbr + ' – ' + blk[0].join(', '), id);
+      }
+      if (S.showOdd && odd.length < S.oddMin) add(d, 'ODD', null, 'warn', 'Oddělení: ' + odd.length + ' lékařů (min. ' + S.oddMin + ')');
+    }
+    return P;
+  }
+
+  // --------------------------------------------------- stáže a dovolené (text)
+  function mapLabel(S, raw) {
+    const n = norm(raw);
+    if (!n) return '';
+    for (const m of S.absenceLabels || []) if (norm(m.from) === n) return m.to || '';
+    return String(raw).trim();
+  }
+
+  /** Do kdy pokračuje nepřítomnost v příštím měsíci (den) – podle listu příštího měsíce. */
+  function continuation(ctx, empId) {
+    const A = ctx.absNext && ctx.absNext[empId];
+    if (!A) return null;
+    let last = null;
+    for (const c of ctx.calNext) {
+      if (A[c.day]) last = c.day;
+      else if (!c.working) continue;
+      else break;
+    }
+    return last;
+  }
+
+  /**
+   * Text sloupce „Stáže, dovolená“: souvislé úseky nepřítomnosti (přes víkendy
+   * a svátky), zapsané u prvního pracovního dne úseku, např. „Fia 16-23.“.
+   * Vrací {den: [texty]}.
+   */
+  function absenceSummary(ctx) {
+    const out = {};
+    for (const e of ctx.S.employees) {
+      const runs = [];
+      let cur = null;
+      const close = () => { if (cur) runs.push(cur); cur = null; };
+      for (const c of ctx.cal) {
+        const a = absenceOf(ctx, e.id, c.day);
+        if (a) {
+          // buňka jen obarvená (bez textu) = žolík, navazuje na sousední úsek
+          const lab = a.label ? mapLabel(ctx.S, a.label) : null;
+          const half = a.kind === 'D' ? '' : a.kind;
+          if (cur && cur.half === half && (lab === null || cur.label === null || cur.label === lab)) {
+            cur.end = c.day;
+            if (cur.label === null) cur.label = lab;
+          } else {
+            close();
+            cur = { start: c.day, end: c.day, label: lab, half };
+          }
+        } else if (c.working) close();
+      }
+      const open = cur;
+      close();
+      for (const r of runs) {
+        const wd = ctx.cal.filter(c => c.day >= r.start && c.day <= r.end && c.working).map(c => c.day);
+        const s = wd.length ? wd[0] : r.start;
+        const en = wd.length ? wd[wd.length - 1] : r.end;
+        let txt = e.abbr + ' ' + (s === en ? s + '.' : s + '-' + en + '.');
+        if (r.label) txt += ' ' + r.label;
+        if (r.half) txt += ' (' + HALF_LABEL[r.half] + ')';
+        if (r === open) {
+          const until = continuation(ctx, e.id);
+          if (until) txt += ' (do ' + until + '.' + ctx.next.m + '.)';
+        }
+        (out[s] = out[s] || []).push(txt);
+      }
+    }
+    return out;
+  }
+
+  function noteText(ctx, summary, day) {
+    const parts = (summary[day] || []).slice();
+    const manual = ctx.M.notes && ctx.M.notes[day];
+    if (manual && String(manual).trim()) parts.push(String(manual).trim());
+    return parts.join(', ');
+  }
+
+  // ------------------------------------------------------------- statistiky
+  function computeStats(ctx) {
+    const S = ctx.S, M = ctx.M;
+    const st = {};
+    for (const e of S.employees) st[e.id] = { ST: 0, ML: 0, WE: 0, JIP: 0, KONZ: 0, CLIN: 0, ODD: 0, ABS: 0, POST: 0 };
+    for (const c of ctx.cal) {
+      const sv = (M.services && M.services[c.day]) || {};
+      for (const t of SERVICE_TYPES) {
+        const id = sv[t];
+        if (id && st[id]) { st[id][t]++; if (!c.working) st[id].WE++; }
+      }
+      if (!c.working) continue;
+      const dA = (M.assign && M.assign[c.day]) || {};
+      const jipDay = new Set();
+      for (const s of daySlots(ctx, c)) {
+        const id = dA[s.key] && dA[s.key][s.half];
+        if (!id || !st[id]) continue;
+        if (s.group === 'JIP') jipDay.add(id);
+        else if (s.group === 'KONZ') st[id].KONZ += 0.5;
+        else st[id].CLIN += 1;
+      }
+      jipDay.forEach(id => { st[id].JIP++; });
+      for (const id of (dA.ODD && dA.ODD.ids) || []) if (st[id]) st[id].ODD++;
+      for (const e of S.employees) {
+        const a = absenceOf(ctx, e.id, c.day);
+        if (a) st[e.id].ABS += a.kind === 'D' ? 1 : 0.5;
+        if (isPostService(ctx, e.id, c.day)) st[e.id].POST++;
+      }
+    }
+    return st;
+  }
+
+  // ---------------------------------------------- model výstupní tabulky
+  function clinicColumns(S) {
+    const order = [];
+    const halves = {};
+    for (const a of S.clinics || []) {
+      if (!a.name) continue;
+      if (order.indexOf(a.name) < 0) order.push(a.name);
+      (halves[a.name] = halves[a.name] || new Set()).add(a.half);
+    }
+    const cols = [];
+    for (const name of order) {
+      for (const h of HALVES) {
+        if (halves[name].has(h)) cols.push({ key: 'CC:' + name + '|' + h, name, half: h, label: name + ' ' + HALF_LABEL[h] });
+      }
+    }
+    return cols;
+  }
+
+  function posText(ctx, v) {
+    if (!v) return '';
+    const a = v.AM, p = v.PM;
+    if (!a && !p) return '';
+    if (a === p) return abbrOf(ctx, a);
+    return (a ? abbrOf(ctx, a) : '–') + '/' + (p ? abbrOf(ctx, p) : '–');
+  }
+
+  /** Sloupce a řádky výstupní tabulky (stejné pro obrazovku, tisk i export). */
+  function rosterModel(ctx, problems) {
+    const S = ctx.S, M = ctx.M;
+    const cols = [
+      { key: 'DATE', label: 'Datum', kind: 'DATE' },
+      { key: 'DOW', label: 'Den', kind: 'DOW' },
+      { key: 'S:ST', label: 'Služba ST', kind: 'SVC', type: 'ST' },
+      { key: 'S:ML', label: 'Služba ML', kind: 'SVC', type: 'ML' },
+    ];
+    for (const p of S.positions) cols.push({ key: p.id, label: p.label, kind: 'POS', pos: p, group: posGroup(p) });
+    if (S.showOdd) cols.push({ key: 'ODD', label: 'Oddělení', kind: 'ODD' });
+    for (const cc of clinicColumns(S)) cols.push(Object.assign({ kind: 'CLIN' }, cc));
+    cols.push({ key: 'NOTE', label: 'Stáže, dovolená', kind: 'NOTE' });
+
+    const idx = {};
+    for (const p of problems || []) {
+      const k = p.day + '|' + (p.key == null ? '' : p.key);
+      (idx[k] = idx[k] || []).push(p);
+    }
+    const get = (d, k) => idx[d + '|' + k] || [];
+    const summary = absenceSummary(ctx);
+
+    const rows = ctx.cal.map(c => {
+      const d = c.day;
+      const dA = (M.assign && M.assign[d]) || {};
+      const sv = (M.services && M.services[d]) || {};
+      const cells = {};
+      for (const col of cols) {
+        let text = '', probs = [], locked = false, na = false;
+        switch (col.kind) {
+          case 'DATE': text = String(d).padStart(2, '0') + '.' + String(M.month).padStart(2, '0') + '.'; probs = get(d, ''); break;
+          case 'DOW': text = c.dowName; break;
+          case 'SVC': text = sv[col.type] ? fullName(ctx.byId[sv[col.type]]) || ('?' + sv[col.type]) : ''; probs = get(d, col.key); break;
+          case 'POS':
+            if (!c.working) { na = true; break; }
+            text = posText(ctx, dA[col.key]);
+            locked = !!(dA[col.key] && dA[col.key].lock);
+            probs = get(d, col.key).concat(col.group === 'JIP' ? get(d, 'JIP') : []);
+            break;
+          case 'ODD':
+            if (!c.working) { na = true; break; }
+            text = ((dA.ODD && dA.ODD.ids) || []).map(id => abbrOf(ctx, id)).join(', ');
+            locked = !!(dA.ODD && dA.ODD.lock);
+            probs = get(d, 'ODD');
+            break;
+          case 'CLIN': {
+            const slots = c.working ? daySlots(ctx, c).filter(s => s.kind === 'CLINIC' && s.clinic.name === col.name && s.half === col.half) : [];
+            if (!slots.length) { na = true; break; }
+            text = slots.map(s => abbrOf(ctx, dA[s.key] && dA[s.key][s.half]) || '').filter(Boolean).join(', ');
+            locked = slots.some(s => dA[s.key] && dA[s.key].lock);
+            for (const s of slots) probs = probs.concat(get(d, s.key));
+            col.slotsByDay = col.slotsByDay || {};
+            col.slotsByDay[d] = slots;
+            break;
+          }
+          case 'NOTE': text = noteText(ctx, summary, d); break;
+        }
+        const sev = probs.some(p => p.sev === 'error') ? 'error' : (probs.length ? 'warn' : null);
+        cells[col.key] = { text, sev, msgs: probs.map(p => p.msg), locked, na };
+      }
+      return { c, cells };
+    });
+    return { cols, rows };
+  }
+
+  return {
+    MONTHS, DOW, ISO_DOW_LABEL, HALVES, HALF_LABEL, HALF_WORD, SERVICE_TYPES, SERVICE_LABEL,
+    BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS,
+    clone, norm, normName, slug, mulberry32,
+    daysInMonth, nextMonth, prevMonth, monthKey, monthTitle, easterSunday, czechHolidays, buildCalendar,
+    fullName, hasComp, clinicComp, worksOn, isActive, buildMatcher, makeAbbr, newEmployee,
+    defaultSettings, normalizeSettings, newMonth,
+    sheetMonth, findMonthSheet, guessSheetName, excelValueText, excelFillKey, modelFromExcelJS, modelFromGviz,
+    parseAbsenceSheet, makeContext, absenceOf, isAbsentHalf, servicePeople, isPostService, dailyBlockers,
+    posGroup, daySlots, canDo, slotTitle, hungarian, proposeDaily,
+    parseServicesText, serviceBlockers, fillServices, checkMonth,
+    mapLabel, absenceSummary, noteText, computeStats, clinicColumns, posText, rosterModel, abbrOf,
+  };
+});
