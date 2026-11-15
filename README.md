@@ -15,6 +15,8 @@ denního provozu a výsledek vyexportuje do Excelu nebo vytiskne / uloží do PD
 
 ## Instalace a spuštění (Windows)
 
+1. Stáhněte si repozitář z GitHubu (zelené tlačítko **Code → Download ZIP**) a rozbalte ho.
+
 Nic se neinstaluje. Celá aplikace je jediný soubor **`Rozpis.html`**.
 
 1. Zkopírujte `Rozpis.html` kamkoli: na plochu, do sdílené složky nebo na USB.
@@ -230,3 +232,48 @@ Kdo už aplikaci používá, má nastavení uložené v prohlížeči. Změny mu
 - Plně automatický **návrh služeb** podle pravidel a přání lékařů (zatím je jen „Doplnit prázdné služby“).
 - Spuštění z **intranetu/webu** – pak se z Google odkazu načtou i barvy.
 - Varianta jako **Google Apps Script** přímo v tabulce na Google disku (menu „Vytvořit rozpis“).
+
+
+
+# Výsledek z Claudu:
+Pro koho: README je psané pro koordinátora, který aplikaci spouští a používá na Windows. Poslední část je pro správce, který ji bude upravovat.
+
+Aplikace je hotová. Je to jeden soubor Rozpis.html: stačí ho zkopírovat na Windows PC a otevřít dvojklikem v Edge nebo Chrome. Nic se neinstaluje a internet není potřeba. Instalace i používání jsou popsané v README.md.
+
+Jak se s ní pracuje
+
+Nepřítomnosti: přetáhnete xlsx stažený z Google disku (nebo zadáte odkaz) a list daného měsíce se najde sám.
+Služby: zkopírujete řádky ze své tabulky služeb a vložíte je. Konflikty se ukážou hned.
+Rozpis: tlačítko „Navrhnout denní provoz“ obsadí Konz, JIP, ambulance a oddělení podle všech pravidel ze zadání. Každou buňku jde kliknutím upravit a ruční úpravy nový návrh nepřepíše. Hotový rozpis vyexportujete do Excelu nebo vytisknete.
+Co jsem ověřil
+
+Prošlo všech 29 testů logiky a 31 kontrol přímo ve Firefoxu.
+Služby z vašeho listopadového obrázku projdou všemi pravidly.
+Automatický návrh pro listopad obsadí všechny povinné pozice bez porušení pravidel. Výjimkou jsou ambulance, ke kterým zatím nikdo nemá kompetenci.
+Sloupec „Stáže, dovolená“ se vyplní sám a odpovídá obrázku, např. „Ei 24-30. (do 6.12.)“. Započítá i nepřítomnosti vyznačené v tabulce jen červenou barvou.
+Exportovaný xlsx jsem otevřel v LibreOffice. Tisk vyjde na jednu A4 na šířku.
+Co ověřené není
+
+Testoval jsem jen ve Firefoxu na Linuxu, ne v Edge ani Chrome na Windows.
+Načítání přes Google odkaz jsem zkoušel jen na veřejné ukázkové tabulce Googlu, ne na vaší.
+Na co si dát pozor
+
+Kompetence, preference a pracovní dny jsem odhadl z listopadového rozpisu (např. Řezníčková jen v pátek). Zkontrolujte je v Nastavení.
+Ambulance jsou zatím jen ukázka ze zadání. Doplňte skutečné dny a kompetence.
+Přes Google odkaz se nenačtou barvy buněk. Google stránce otevřené ze souboru nedovolí stáhnout xlsx. Nepřítomnost vyznačená jen barvou by proto chyběla, a výchozí cestou je tak stažený xlsx.
+Data se ukládají do prohlížeče na daném počítači. Na přenos jinam slouží Nastavení → Stáhnout zálohu.
+Předpoklady, které prosím potvrďte
+
+„Erb/Muš“ v obrázku znamená dopoledne Erb, odpoledne Muš.
+Jeden lékař nemůže mít JIP a Konz ve stejném půldni.
+Lékař, který má ten den službu, přes den normálně pracuje.
+Na oddělení jdou všichni zbývající přítomní lékaři s kompetencí Oddělení, kteří nemají JIP.
+Možnosti, jak pokračovat
+
+Pošlete ukázku své tabulky služeb a udělám přímý import v jejím formátu. Zatím funguje vložení přes schránku nebo xlsx se sloupci den / starší / mladší.
+Aplikace by mohla navrhovat i celé služby podle přání lékařů. Zatím umí jen „Doplnit prázdné služby“.
+Když aplikaci umístíte na intranet nebo web, načtou se z Google odkazu i barvy.
+Další varianta je Google Apps Script přímo v tabulce na Google disku.
+Aplikace se upravuje ve složce src/ a pak se znovu sestaví příkazem python build.py.
+
+
