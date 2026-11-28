@@ -2,6 +2,24 @@
 
 Podstatné změny aplikace Rozpis, nejnovější nahoře.
 
+## Verze 2.2 – 28. 11. 2026 – online verze a Google Disk
+
+- **Online verze** na GitHub Pages (https://rozpis.github.io/) –
+  funguje na počítači, tabletu i mobilu. Verze otevřená ze souboru funguje dál jako dřív.
+- **Ukládání na Google Disk.** Tlačítko *Google Disk* vlevo dole připojí váš účet Google.
+  Nastavení a všechny měsíce se pak samy ukládají do souboru „Rozpis – data.json“ na vašem Disku
+  a načtou se na každém zařízení se stejným účtem. Stav ukazuje tlačítko (*Uloženo na Disku*,
+  *Ukládám…*, *Připojit Disk*); podrobnosti a odpojení jsou v *Nastavení → Google Disk*.
+- Změny z jiného zařízení se načítají po návratu do okna a každou minutu. Změní-li se stejný
+  měsíc nebo nastavení na dvou zařízeních, aplikace se zeptá, kterou verzi ponechat.
+  Smazaný měsíc se smaže i na ostatních zařízeních.
+- Přístup má jen váš účet: soubor je soukromý, aplikace smí jen k souborům, které sama vytvořila,
+  přihlásit se mohou jen testovací uživatelé zapsaní v Google Cloud (návod v README).
+- Soubor z Disku lze načíst i jako zálohu (*Načíst zálohu*).
+- **Smyšlená jména ve veřejném repozitáři.** Výchozí nastavení, ukázková data a testy používají
+  smyšlená jména; skutečná tabulka nepřítomností a fotka rozpisu už nejsou v repozitáři (`.gitignore`).
+  Po načtení zálohy z verze 1 zkontrolujte v *Nastavení → Pozice* přednostní lékaře JIP 1 a JIP 2.
+
 ## Verze 2.1 – 28. 11. 2026 – nový vzhled
 
 - **Rozložení jako aplikace.** Místo tmavé horní lišty je vlevo postranní panel s ikonami:
@@ -28,7 +46,7 @@ Podstatné změny aplikace Rozpis, nejnovější nahoře.
   Jinou pozici ani oddělení nedostane. Kontrola hlásí chybu, když je jinde, a upozornění,
   když je volný a na JIP 3 není.
 - **Přednostní lékaři pozic** (Nastavení → Pozice → *Přednostně*):
-  Eichlová na JIP 1, Fialová na JIP 2, JIP 3 pro JIP mladšího měsíce. Když JIP mladší
+  Adamová na JIP 1, Benešová na JIP 2, JIP 3 pro JIP mladšího měsíce. Když JIP mladší
   měsíce chybí, dostane JIP 3 přednostně jiný lékař s kompetencí JIP mladší.
 - **JIP: obsazují se všechny 3 pozice, pokud to jde.** JIP 1 zůstává nepovinná
   (prázdná není chyba), ale návrh ji obsadí, kdykoli je volný lékař s kompetencí.
@@ -49,7 +67,7 @@ Podstatné změny aplikace Rozpis, nejnovější nahoře.
   jsou v buňce dvě zkratky pod sebou: nahoře dopoledne, dole odpoledne.
   Pod tabulkou je vysvětlivka (i v tisku a v Excelu).
   Nastavení → Obecné nabízí i samostatné sloupce dop./odp. u každé pozice,
-  nebo původní zápis „Erb/Muš“.
+  nebo původní zápis „Luk/Hol“.
 - **Bez „Dr.“** ve sloupcích Služba ST / ML (obrazovka, tisk, export) a v listu *Přehled*.
   Sloupce služeb jsou užší.
 
@@ -61,7 +79,7 @@ Podstatné změny aplikace Rozpis, nejnovější nahoře.
 - **Při prvním spuštění** v novém prohlížeči aplikace nabídne načtení zálohy ze souboru.
 - Srozumitelnější hlášení, když vybraný soubor není záloha aplikace Rozpis.
 - Záloha z verze 1 dostane při načtení nová pravidla automaticky: Konz 1 *Ne v den služby*,
-  JIP 1 Eichlová, JIP 2 Fialová, JIP 3 JIP mladší měsíce. Lze je změnit v Nastavení.
+  JIP 1 Adamová, JIP 2 Benešová, JIP 3 JIP mladší měsíce. Lze je změnit v Nastavení.
 
 ### Soubor Rozpis.html
 

@@ -89,6 +89,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .side-label { padding-top: 10px; }
 .side-btn { font-size: 13.5px; padding: 7px 10px; }
 .side-btn.collapse { color: var(--muted); }
+.side-btn[hidden] { display: none; }
+/* Google Disk: barva podle stavu (v zúženém panelu je vidět jen ikona) */
+.side-btn.cloud.ok { color: var(--ok); }
+.side-btn.cloud.warn { color: var(--warn); background: var(--warn-soft); }
+.side-btn.cloud.err { color: var(--err); background: var(--err-soft); }
+.side-btn.cloud.busy .ico { animation: cloud-pulse 1.1s ease-in-out infinite; }
+@keyframes cloud-pulse { 50% { opacity: .3; } }
 
 /* zúžený panel (jen ikony) */
 body.nav-mini { --side-w: 68px; }

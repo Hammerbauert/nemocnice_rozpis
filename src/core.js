@@ -13,7 +13,7 @@
  *                funkce; předává se všem výpočtům.
  *
  * Půldny: AM = dopoledne, PM = odpoledne. Pozice Konz/JIP se obsazují po půldnech
- * (zápis „Erb/Muš“ = dopoledne Erb, odpoledne Muš), ambulance mají pevný půlden.
+ * (zápis „Luk/Hol“ = dopoledne Luk, odpoledne Hol), ambulance mají pevný půlden.
  */
 (function (root, factory) {
   'use strict';
@@ -59,7 +59,7 @@
   const HALF_VIEWS = [
     { code: 'lines', label: 'dvě zkratky pod sebou (nahoře dop., dole odp.)' },
     { code: 'cols', label: 'samostatné sloupce dop. / odp. u každé pozice' },
-    { code: 'slash', label: 'v jedné buňce „Erb/Muš“ (dop./odp.)' },
+    { code: 'slash', label: 'v jedné buňce „Luk/Hol“ (dop./odp.)' },
   ];
 
   /*
@@ -73,7 +73,7 @@
     emptyOptional: 200,   // neobsazené nepovinné místo (JIP 1): obsadí se, je-li kdo volný
     clinicUsual: -50,     // obvyklý lékař ambulance
     clinicCount: 3,       // × počet dosavadních ambulancí lékaře v měsíci (zástupy rovnoměrně)
-    posUsual: -25,        // přednostní lékař pozice (např. Ei na JIP 1, Fia na JIP 2)
+    posUsual: -25,        // přednostní lékař pozice (např. Ad na JIP 1, Ben na JIP 2)
     juniorUsual: -80,     // JIP mladší měsíce na své pozici (JIP 3)
     juniorComp: -8,       // na pozici JIP mladší měsíce jiný lékař s kompetencí JIP mladší (bez JIP starší)
     prefMatch: -30,       // „Preferuje“ odpovídá skupině pozice (JIP / Konz)
@@ -287,10 +287,13 @@
     if (!(S.version >= 2)) {
       const pos = id => S.positions.find(p => p.id === id && p.usual === undefined);
       const emp = id => S.employees.some(e => e.id === id) ? id : null;
+      // přednostní lékaři JIP 1 a JIP 2 podle defaults.js (jen pokud takový zaměstnanec existuje)
+      const D = (typeof globalThis !== 'undefined' && globalThis.ROZPIS_DEFAULTS) || {};
+      const defUsual = id => { const d = (D.positions || []).find(p => p.id === id); return d && d.usual ? emp(d.usual) : null; };
       const k1 = S.positions.find(p => p.id === 'K1');
       if (k1 && k1.noService == null) k1.noService = true;
-      if (pos('JIP1')) pos('JIP1').usual = emp('eichlova');
-      if (pos('JIP2')) pos('JIP2').usual = emp('fialova');
+      if (pos('JIP1')) pos('JIP1').usual = defUsual('JIP1');
+      if (pos('JIP2')) pos('JIP2').usual = defUsual('JIP2');
       if (pos('JIP3')) pos('JIP3').usual = JUNIOR;
       S.version = 2;
     }
@@ -1026,7 +1029,7 @@
 
   /**
    * Text sloupce „Stáže, dovolená“: souvislé úseky nepřítomnosti (přes víkendy
-   * a svátky), zapsané u prvního pracovního dne úseku, např. „Fia 16-23.“.
+   * a svátky), zapsané u prvního pracovního dne úseku, např. „Ben 16-23.“.
    * Vrací {den: [texty]}.
    */
   function absenceSummary(ctx) {
@@ -1128,7 +1131,7 @@
 
   /**
    * Text buňky pozice. Celý den stejný lékař = jedna zkratka. Jinak podle mode:
-   * 'lines' = „Erb\nMuš“ (nahoře dopoledne, dole odpoledne), 'slash' = „Erb/Muš“.
+   * 'lines' = „Luk\nHol“ (nahoře dopoledne, dole odpoledne), 'slash' = „Luk/Hol“.
    */
   function posText(ctx, v, mode) {
     if (!v) return '';

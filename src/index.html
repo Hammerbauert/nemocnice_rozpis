@@ -16,7 +16,8 @@
     </div>
     <nav id="tabs" class="nav" aria-label="Sekce"></nav>
     <div class="side-foot">
-      <div class="side-label">Záloha dat</div>
+      <div class="side-label">Data</div>
+      <button id="cloudBtn" type="button" class="side-btn cloud" hidden></button>
       <button id="saveBackup" type="button" class="side-btn" title="Stáhnout zálohu všech dat (nastavení i měsíců) do souboru .json"></button>
       <button id="loadBackup" type="button" class="side-btn" title="Načíst zálohu ze souboru .json (soubor lze také přetáhnout do okna)"></button>
       <button id="navToggle" type="button" class="side-btn collapse" title="Zúžit / rozšířit postranní panel"></button>
@@ -41,8 +42,11 @@
 </div>
 <dialog id="dlg"></dialog>
 <div id="toasts" class="toasts no-print"></div>
+<script src="config.js"></script>
 <script src="defaults.js"></script>
 <script src="core.js"></script>
+<script src="drive.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 <!--
   Knihovna ExcelJS 4.4.0 (MIT) pro čtení a zápis souborů .xlsx.

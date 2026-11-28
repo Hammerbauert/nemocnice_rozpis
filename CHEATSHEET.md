@@ -110,7 +110,7 @@ Záporné číslo = přednost, kladné = penalizace.
 | `emptyOptional` | 200 | Cena neobsazeného nepovinného místa (JIP 1). Vysoká hodnota = obsadit, kdykoli je kdo volný. |
 | `clinicUsual` | −50 | Obvyklý lékař ambulance |
 | `clinicCount` | 3 | Zástupy na ambulancích rovnoměrně (jen když je zástup povolen) |
-| `posUsual` | −25 | Přednostní lékař pozice (Ei na JIP 1, Fia na JIP 2) |
+| `posUsual` | −25 | Přednostní lékař pozice (Ad na JIP 1, Ben na JIP 2) |
 | `juniorUsual` | −80 | JIP mladší měsíce na JIP 3 |
 | `juniorComp` | −8 | Když JIP mladší měsíce chybí: na JIP 3 přednostně jiný lékař s kompetencí JIP mladší |
 | `prefMatch` | −30 | Sloupec *Preferuje* odpovídá pozici (JIP / Konz) |
@@ -132,8 +132,8 @@ Záporné číslo = přednost, kladné = penalizace.
 | Varianty víc odlišné | `variantNoise` zvýšit na 20–30. Nad ~40 začne náhoda přebíjet přednostní lékaře (−25) a celodenní obsazení (−40). |
 | Náhodu už u prvního návrhu | v [app.js:691](src/app.js#L691) `propose(0)` → `propose(1 + Math.floor(Math.random() * 1000))` |
 | Konz rozdělit rovnoměrněji | `konzCount` zvýšit |
-| Méně dělených dnů (Erb/Muš) | `sameAllDay` víc záporné, `splitDay` vyšší |
-| Ei / Fia na JIP 1 / 2 ještě silněji | `posUsual` víc záporné (−40) |
+| Méně dělených dnů (Luk/Hol) | `sameAllDay` víc záporné, `splitDay` vyšší |
+| Ad / Ben na JIP 1 / 2 ještě silněji | `posUsual` víc záporné (−40) |
 | JIP 1 obsazovat jen lékařem s preferencí JIP (chování do 28. 11.) | `emptyOptional: 0` |
 | Nové pevné pravidlo pro všechny pozice v půldni (vzor: „po službě“) | [`dailyBlockers`](src/core.js#L522) |
 | Nové pevné pravidlo jen pro určitou pozici | [`slotBlockers`](src/core.js#L586) (vzor: Konz 1 v den služby) |
@@ -147,3 +147,12 @@ Záporné číslo = přednost, kladné = penalizace.
 - *Ne v den služby* u pozice → pevné pravidlo.
 - *Povinná* u pozice: povinná se obsadí vždy, nepovinná, kdykoli je kdo volný.
 - *Pracovní dny* a *Max. služeb* u zaměstnance.
+
+## Online verze a Google Disk
+
+| Co | Kde |
+|---|---|
+| Client ID Googlu, adresa online verze, název souboru na Disku | [src/config.js](src/config.js) |
+| Jak často se hledají změny z jiných zařízení (60 s) a obnovení přihlášení (5 min před koncem) | `poll` a posluchač `click` v sekci „Google Disk“ v [src/app.js](src/app.js) |
+| Za jak dlouho po změně se ukládá na Disk (1,5 s) | `touched` v [src/sync.js](src/sync.js) |
+| Pravidla slučování (převzít / nahrát / konflikt) | `merge` v [src/sync.js](src/sync.js), testy v `tests/test_sync.js` |

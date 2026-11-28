@@ -1,7 +1,10 @@
-"""Vytvoří tests/fixture.json z Nepřítomnost.xlsx (listy listopad26 a prosinec26).
+"""Vytvoří tests/fixture.json z tests/nepritomnost_ukazka.xlsx (listy listopad26 a prosinec26).
+
+Ukázková tabulka je skutečná tabulka nepřítomností se smyšlenými jmény (skutečná data
+nepatří do veřejného repozitáře).
 
 Formát odpovídá funkci RozpisCore.modelFromExcelJS: {name, rows: [[{v, fill}]]}.
-Potřebuje openpyxl:  python make_fixture.py ../Nepřítomnost.xlsx fixture.json
+Potřebuje openpyxl:  python make_fixture.py nepritomnost_ukazka.xlsx fixture.json
 """
 import json
 import sys

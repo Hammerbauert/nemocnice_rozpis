@@ -1,7 +1,7 @@
 /*
  * Testy jádra (src/core.js) – běží v gjs (GNOME JavaScript), bez prohlížeče:
  *     gjs tests/test_core.js            (spouštět z kořenové složky projektu)
- * Data: tests/fixture.json (z Nepřítomnost.xlsx, viz make_fixture.py)
+ * Data: tests/fixture.json (z tests/nepritomnost_ukazka.xlsx, viz make_fixture.py; jména jsou smyšlená)
  *       ukazka/sluzby_listopad2026.txt (služby z listopadového rozpisu)
  */
 const GLib = imports.gi.GLib;
@@ -110,13 +110,13 @@ test('rozpoznání měsíce z názvu listu', () => {
 });
 test('porovnání jmen (titul, diakritika, zkratka, jiné jméno)', () => {
   const S = C.defaultSettings();
-  S.employees.find(e => e.id === 'hajkova').aliases = ['Ceé'];
+  S.employees.find(e => e.id === 'peskova').aliases = ['Lué'];
   const m = C.buildMatcher(S);
-  eq(m('Dr. Mušínská').id, 'musinska');
-  eq(m('MUDr. Fialová').id, 'fialova');
-  eq(m('fia').id, 'fialova');
-  eq(m('Ei').id, 'eichlova');
-  eq(m('Ceé').id, 'hajkova');
+  eq(m('Dr. Holínská').id, 'holinska');
+  eq(m('MUDr. Benešová').id, 'benesova');
+  eq(m('ben').id, 'benesova');
+  eq(m('Ad').id, 'adamova');
+  eq(m('Lué').id, 'peskova');
   eq(m('Neznámý'), null);
 });
 
@@ -126,23 +126,23 @@ const P = C.parseAbsenceSheet(FIX.sheets.listopad26, S0);
 const days = id => Object.keys(P.absences[id] || {}).map(Number);
 test('všechna jména z tabulky jsou známá', () => eq(P.unknownNames, []));
 test('text i samotná barva = nepřítomnost; šedé víkendy ne', () => {
-  eq(days('zanova'), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
-  eq(days('eichlova'), [12, 13, 24, 25, 26, 27, 28, 29, 30]);
-  eq(P.absences.eichlova[13], { label: '', colored: true });
-  eq(P.absences.eichlova[12].label, 'Kurz');
-  eq(days('fialova'), [16, 18, 19, 20, 23]);
-  eq(days('trnena'), [24, 25, 26]);
-  eq(days('nemec'), [1, 25, 26, 27]);
-  eq(P.absences.simerova[16], { label: 'dov', colored: true });
+  eq(days('stastna'), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  eq(days('adamova'), [12, 13, 24, 25, 26, 27, 28, 29, 30]);
+  eq(P.absences.adamova[13], { label: '', colored: true });
+  eq(P.absences.adamova[12].label, 'Kurz');
+  eq(days('benesova'), [16, 18, 19, 20, 23]);
+  eq(days('bila'), [24, 25, 26]);
+  eq(days('riha'), [1, 25, 26, 27]);
+  eq(P.absences.zakova[16], { label: 'dov', colored: true });
 });
 test('ignorované texty („Zákaz dovolených“) nejsou nepřítomnost', () => {
-  const model = { name: 't', rows: [[{ v: 'x' }, { v: 'Jíra' }, { v: 'Eichlová' }], [{ v: '1' }, { v: 'Zákaz ' }, { v: 'Dovolených ' }], [{ v: '2' }, { v: 'Dov' }]] };
+  const model = { name: 't', rows: [[{ v: 'x' }, { v: 'Vávra' }, { v: 'Adamová' }], [{ v: '1' }, { v: 'Zákaz ' }, { v: 'Dovolených ' }], [{ v: '2' }, { v: 'Dov' }]] };
   const r = C.parseAbsenceSheet(model, S0);
-  eq(r.absences, { jira: { 2: { label: 'Dov', colored: false } } });
+  eq(r.absences, { vavra: { 2: { label: 'Dov', colored: false } } });
 });
 test('neznámé jméno v záhlaví se nahlásí', () => {
   const r = C.parseAbsenceSheet(FIX.sheets.prosinec26, S0);
-  eq(r.unknownNames, ['Nemcová', 'Ceé', 'Sykáčková']);
+  eq(r.unknownNames, ['Horáková', 'Lué', 'Králová']);
 });
 
 print('Sloupec „Stáže, dovolená“');
@@ -150,23 +150,23 @@ test('úseky přes víkendy, barvy, navázání na další měsíc', () => {
   const M = novemberMonth(S0);
   const sum = C.absenceSummary(C.makeContext(S0, M));
   const expect = {
-    1: ['Něm 1.'], 2: ['Záň 2-16.'], 3: ['Jí 3-4. Prim'], 5: ['Mar 5-10.'], 6: ['Pil 6. NV', 'Jeh 6.'],
-    10: ['Jeh 10-12.'], 12: ['Ei 12-13. kurz'], 16: ['Fia 16-23.', 'Šim 16.', 'Erb 16-20.'],
-    19: ['Jí 19-20.'], 20: ['Háj 20-23.'], 23: ['Pil 23.'], 24: ['Ei 24-30. (do 6.12.)', 'Trn 24.'],
-    25: ['Jí 25-27. čsns', 'Pil 25-26.', 'Něm 25-27. kongres', 'Trn 25-26. kongres'],
+    1: ['Říh 1.'], 2: ['Šťa 2-16.'], 3: ['Vá 3-4. Prim'], 5: ['Nav 5-10.'], 6: ['Kol 6. NV', 'Kov 6.'],
+    10: ['Kov 10-12.'], 12: ['Ad 12-13. kurz'], 16: ['Ben 16-23.', 'Žák 16.', 'Luk 16-20.'],
+    19: ['Vá 19-20.'], 20: ['Peš 20-23.'], 23: ['Kol 23.'], 24: ['Ad 24-30. (do 6.12.)', 'Bíl 24.'],
+    25: ['Vá 25-27. čsns', 'Kol 25-26.', 'Říh 25-27. kongres', 'Bíl 25-26. kongres'],
   };
   eq(sum, expect);
 });
 test('ruční úprava: přítomen / jen odpoledne', () => {
   const M = novemberMonth(S0);
-  M.absOverrides = { jehlarova: { 6: 'NONE' }, hajkova: { 20: 'PM' } };
+  M.absOverrides = { kovarova: { 6: 'NONE' }, peskova: { 20: 'PM' } };
   const ctx = C.makeContext(S0, M);
-  eq(C.absenceOf(ctx, 'jehlarova', 6), null);
-  eq(C.isAbsentHalf(ctx, 'hajkova', 20, 'AM'), false);
-  eq(C.isAbsentHalf(ctx, 'hajkova', 20, 'PM'), true);
+  eq(C.absenceOf(ctx, 'kovarova', 6), null);
+  eq(C.isAbsentHalf(ctx, 'peskova', 20, 'AM'), false);
+  eq(C.isAbsentHalf(ctx, 'peskova', 20, 'PM'), true);
   const sum = C.absenceSummary(ctx);
-  ok(!(sum[6] || []).some(t => t.startsWith('Jeh')), 'Jeh 6. zmizí');
-  ok(sum[20].indexOf('Háj 20. (odp.)') >= 0, JSON.stringify(sum[20]));
+  ok(!(sum[6] || []).some(t => t.startsWith('Kov')), 'Kov 6. zmizí');
+  ok(sum[20].indexOf('Peš 20. (odp.)') >= 0, JSON.stringify(sum[20]));
 });
 
 print('Služby');
@@ -175,16 +175,16 @@ test('vložení služeb z textu (s datem, dnem v týdnu a záhlavím)', () => {
   const r = C.parseServicesText(SERVICES_TXT, ctx);
   eq(r.problems, []);
   eq(Object.keys(r.services).length, 30);
-  eq(r.services[1], { ST: 'fialova', ML: 'musinska' });
-  eq(r.services[27], { ST: 'havlikova', ML: 'peprlova' });
+  eq(r.services[1], { ST: 'benesova', ML: 'holinska' });
+  eq(r.services[27], { ST: 'jelinkova', ML: 'oravcova' });
 });
 test('vložení bez data, se zkratkami a prázdným řádkem', () => {
   const ctx = C.makeContext(S0, C.newMonth(2026, 11));
-  const r = C.parseServicesText('Fia\tMuš\n\t\nPil;Háj\nXyz\tNěm\n', ctx);
-  eq(r.services[1], { ST: 'fialova', ML: 'musinska' });
+  const r = C.parseServicesText('Ben\tHol\n\t\nKol;Peš\nXyz\tŘíh\n', ctx);
+  eq(r.services[1], { ST: 'benesova', ML: 'holinska' });
   eq(r.services[2], { ST: null, ML: null });
-  eq(r.services[3], { ST: 'pilarova', ML: 'hajkova' });
-  eq(r.services[4], { ST: null, ML: 'nemec' });
+  eq(r.services[3], { ST: 'kolarova', ML: 'peskova' });
+  eq(r.services[4], { ST: null, ML: 'riha' });
   eq(r.problems.length, 1);
 });
 test('listopadové služby z obrázku jsou podle pravidel v pořádku', () => {
@@ -194,8 +194,8 @@ test('listopadové služby z obrázku jsou podle pravidel v pořádku', () => {
 });
 test('kontrola služeb najde chyby', () => {
   const M = novemberMonth(S0);
-  M.services[2] = { ST: 'fialova', ML: 'zanova' };   // Fia 1. i 2.; Záň nepřítomna; Fia ST i ML ne
-  M.services[3] = { ST: 'nemec', ML: 'nemec' };      // Něm bez ST; stejný lékař
+  M.services[2] = { ST: 'benesova', ML: 'stastna' };   // Ben 1. i 2.; Šťa nepřítomna; Ben ST i ML ne
+  M.services[3] = { ST: 'riha', ML: 'riha' };      // Říh bez ST; stejný lékař
   const msgs = C.checkMonth(C.makeContext(S0, M)).filter(p => p.key && p.key.startsWith('S:')).map(p => p.day + ' ' + p.msg);
   ok(msgs.some(m => m.startsWith('2 ') && m.includes('předchozí den')), msgs.join('|'));
   ok(msgs.some(m => m.startsWith('2 ') && m.includes('nepřítomen')), msgs.join('|'));
@@ -213,14 +213,14 @@ test('doplnění prázdných služeb splní pravidla', () => {
 });
 test('doplnění celého měsíce od nuly respektuje max. počet služeb', () => {
   const S = C.defaultSettings();
-  S.employees.find(e => e.id === 'havlikova').maxServices = 2;
+  S.employees.find(e => e.id === 'jelinkova').maxServices = 2;
   const M = novemberMonth(S);
   M.services = {};
   const r = C.fillServices(C.makeContext(S, M), { seed: 3 });
   M.services = r.services;
   eq(C.checkMonth(C.makeContext(S, M)).filter(p => p.key && p.key.startsWith('S:')), []);
-  const hav = Object.values(M.services).filter(s => s.ST === 'havlikova').length;
-  ok(hav <= 2, 'Havlíková ' + hav);
+  const hav = Object.values(M.services).filter(s => s.ST === 'jelinkova').length;
+  ok(hav <= 2, 'Jelínková ' + hav);
 });
 
 print('Maďarská metoda');
@@ -240,9 +240,9 @@ test('listopad: vše povinné obsazeno a pravidla splněna (ambulance bez kompet
 });
 const SC = C.defaultSettings();
 const addComp = (id, ...codes) => { const e = SC.employees.find(x => x.id === id); e.comp.push(...codes); };
-addComp('simerova', 'A:Sono', 'ODD'); addComp('kralik', 'A:EMG', 'A:Sono'); addComp('smutny', 'A:EXPY', 'A:Hlavy');
-addComp('mauerova', 'A:Hlavy', 'A:Sono'); addComp('fialova', 'A:Sono'); addComp('nemec', 'A:EMG');
-SC.clinics.find(a => a.id === 'a3').usual = 'kralik';
+addComp('zakova', 'A:Sono', 'ODD'); addComp('dvorak', 'A:EMG', 'A:Sono'); addComp('vesely', 'A:EXPY', 'A:Hlavy');
+addComp('nagyova', 'A:Hlavy', 'A:Sono'); addComp('benesova', 'A:Sono'); addComp('riha', 'A:EMG');
+SC.clinics.find(a => a.id === 'a3').usual = 'dvorak';
 SC.clinicSubstitute = true;
 test('s kompetencemi a povoleným zástupem: bez chyb, ambulance obsazené, obvyklý lékař dodržen', () => {
   const M = novemberMonth(SC);
@@ -250,7 +250,7 @@ test('s kompetencemi a povoleným zástupem: bez chyb, ambulance obsazené, obvy
   const ctx = C.makeContext(SC, M);
   eq(verifyRules(ctx), []);
   eq(C.checkMonth(ctx).filter(p => p.sev === 'error'), []);
-  eq(M.assign[3]['C:a3'].AM, 'kralik');
+  eq(M.assign[3]['C:a3'].AM, 'dvorak');
 });
 test('varianty (seed 1–6) jsou také platné', () => {
   for (let seed = 1; seed <= 6; seed++) {
@@ -271,19 +271,19 @@ test('JIP 1 (nepovinné) není zbytečně rozdělené na půldny (seed 0–8)', 
 });
 test('ručně zamčené buňky se zachovají a lékař se nepoužije jinde', () => {
   const M = novemberMonth(SC);
-  M.assign = { 2: { K1: { AM: 'erbertova', PM: 'hajkova', lock: true }, JIP2: { AM: 'jira', PM: 'jira', lock: true } } };
+  M.assign = { 2: { K1: { AM: 'lukasova', PM: 'peskova', lock: true }, JIP2: { AM: 'vavra', PM: 'vavra', lock: true } } };
   M.assign = C.proposeDaily(C.makeContext(SC, M), {});
-  eq(M.assign[2].K1, { AM: 'erbertova', PM: 'hajkova', lock: true });
-  eq(M.assign[2].JIP2, { AM: 'jira', PM: 'jira', lock: true });
+  eq(M.assign[2].K1, { AM: 'lukasova', PM: 'peskova', lock: true });
+  eq(M.assign[2].JIP2, { AM: 'vavra', PM: 'vavra', lock: true });
   const ctx = C.makeContext(SC, M);
   eq(verifyRules(ctx), []);
 });
 test('lékař na zamčeném oddělení nedostane JIP', () => {
   const M = novemberMonth(SC);
-  M.assign = { 2: { ODD: { ids: ['marackova'], lock: true } } };
+  M.assign = { 2: { ODD: { ids: ['navratilova'], lock: true } } };
   M.assign = C.proposeDaily(C.makeContext(SC, M), {});
   const d = M.assign[2];
-  ok(!['JIP1', 'JIP2', 'JIP3'].some(k => d[k].AM === 'marackova' || d[k].PM === 'marackova'), JSON.stringify(d));
+  ok(!['JIP1', 'JIP2', 'JIP3'].some(k => d[k].AM === 'navratilova' || d[k].PM === 'navratilova'), JSON.stringify(d));
 });
 test('kontrola: ambulance + konz ve stejném půldni, oddělení + JIP, málo JIP', () => {
   const M = novemberMonth(SC);
@@ -291,8 +291,8 @@ test('kontrola: ambulance + konz ve stejném půldni, oddělení + JIP, málo JI
   const d = M.assign[3]; // úterý: EMG dop.
   const emg = d['C:a3'].AM;
   d.K1 = { AM: emg, PM: d.K1.PM, lock: true };
-  d.JIP3 = { AM: 'lubianova', PM: 'lubianova', lock: true }; // jen mladší
-  d.ODD = { ids: ['lubianova'], lock: true };
+  d.JIP3 = { AM: 'urbanova', PM: 'urbanova', lock: true }; // jen mladší
+  d.ODD = { ids: ['urbanova'], lock: true };
   d.JIP1 = { AM: null, PM: null, lock: true };
   d.JIP2 = { AM: null, PM: d.JIP2.PM, lock: true };
   const msgs = C.checkMonth(C.makeContext(SC, M)).filter(p => p.day === 3).map(p => p.msg);
@@ -310,25 +310,25 @@ test('víkend: denní provoz se neobsazuje', () => {
 test('model tabulky: sloupce, rozdělený den pod sebou, služby bez „Dr.“', () => {
   const M = novemberMonth(SC);
   M.assign = C.proposeDaily(C.makeContext(SC, M), {});
-  M.assign[2].K1 = { AM: 'erbertova', PM: 'musinska', lock: true };
+  M.assign[2].K1 = { AM: 'lukasova', PM: 'holinska', lock: true };
   const ctx = C.makeContext(SC, M);
   const model = C.rosterModel(ctx, C.checkMonth(ctx));
   eq(model.cols.map(c => c.label), ['Datum', 'Den', 'Služba ST', 'Služba ML', 'Konz 1', 'Konz 2', 'JIP 1', 'JIP 2', 'JIP 3',
     'Oddělení', 'Sono dop.', 'Sono odp.', 'EMG dop.', 'EXPY odp.', 'Hlavy odp.', 'Stáže, dovolená']);
   const r2 = model.rows[1];
-  eq(r2.cells.K1.text, 'Erb\nMuš');
-  eq(r2.cells['S:ST'].text, 'Řeháčková');
+  eq(r2.cells.K1.text, 'Luk\nHol');
+  eq(r2.cells['S:ST'].text, 'Čermáková');
   eq(model.rows[0].cells.K1.na, true);
   eq(r2.cells['CC:EMG|AM'].na, true);
-  eq(model.rows[2].cells['CC:EMG|AM'].text, 'Krá');
-  eq(model.rows[23].cells.NOTE.text, 'Ei 24-30. (do 6.12.), Trn 24.');
+  eq(model.rows[2].cells['CC:EMG|AM'].text, 'Dvo');
+  eq(model.rows[23].cells.NOTE.text, 'Ad 24-30. (do 6.12.), Bíl 24.');
 });
 test('statistiky', () => {
   const M = novemberMonth(SC);
   M.assign = C.proposeDaily(C.makeContext(SC, M), {});
   const st = C.computeStats(C.makeContext(SC, M));
-  eq([st.fialova.ST, st.fialova.WE, st.nemec.ML], [5, 2, 5]);
-  ok(st.zanova.ABS === 11, 'Záň ABS ' + st.zanova.ABS); // pracovní dny 2.–16. 11.
+  eq([st.benesova.ST, st.benesova.WE, st.riha.ML], [5, 2, 5]);
+  ok(st.stastna.ABS === 11, 'Šťa ABS ' + st.stastna.ABS); // pracovní dny 2.–16. 11.
 });
 
 print('Úpravy 28. 11. 2026');
@@ -342,45 +342,45 @@ test('Konz 1 nikdy nemá lékař, který má ten den službu (návrh i kontrola)
     const id = M.assign[c.day].K1[h];
     ok(id && C.servicePeople(ctx, c.day).indexOf(id) < 0, c.day + ' ' + h + ': ' + id);
   }
-  const svc = M.services[3].ML; // Hájková má 3. 11. službu mladší
+  const svc = M.services[3].ML; // Pešková má 3. 11. službu mladší
   M.assign[3].K1 = { AM: svc, PM: svc, lock: true };
   ctx = C.makeContext(SC, M);
   const msgs = C.checkMonth(ctx).filter(p => p.day === 3 && p.key === 'K1').map(p => p.msg);
-  ok(msgs.some(m => m === 'Konz 1 (dop.): Háj – má ten den službu'), msgs.join('|'));
+  ok(msgs.some(m => m === 'Konz 1 (dop.): Peš – má ten den službu'), msgs.join('|'));
 });
 test('JIP mladší měsíce: na JIP 3 vždy, když může, a nikde jinde', () => {
   const M = novemberMonth(SC);
-  M.jipJunior = 'musinska';
+  M.jipJunior = 'holinska';
   M.assign = C.proposeDaily(C.makeContext(SC, M), {});
   let ctx = C.makeContext(SC, M);
   eq(verifyRules(ctx), []);
   eq(C.checkMonth(ctx).filter(p => p.sev === 'error'), []);
   let n = 0;
   for (const { c, h } of workHalves(ctx)) {
-    const free = C.dailyBlockers(ctx, ctx.byId.musinska, c, h).length === 0;
-    const on = M.assign[c.day].JIP3[h] === 'musinska';
+    const free = C.dailyBlockers(ctx, ctx.byId.holinska, c, h).length === 0;
+    const on = M.assign[c.day].JIP3[h] === 'holinska';
     if (free !== on) throw new Error(c.day + ' ' + h + ': volná ' + free + ', JIP 3 = ' + M.assign[c.day].JIP3[h]);
     if (on) n++;
   }
-  ok(n >= 30, 'Muš na JIP 3: ' + n + ' půldnů');
-  // ruční porušení: Muš na Konz 2 a na oddělení, JIP 3 má někdo jiný
-  const d = ctx.cal.find(c => c.working && M.assign[c.day].JIP3.AM === 'musinska' && M.assign[c.day].JIP3.PM === 'musinska').day;
-  M.assign[d].JIP3 = { AM: 'marackova', PM: 'marackova', lock: true };
-  M.assign[d].K2 = { AM: 'musinska', PM: null, lock: true };
-  M.assign[d].ODD = { ids: ['musinska'], lock: true };
+  ok(n >= 30, 'Hol na JIP 3: ' + n + ' půldnů');
+  // ruční porušení: Hol na Konz 2 a na oddělení, JIP 3 má někdo jiný
+  const d = ctx.cal.find(c => c.working && M.assign[c.day].JIP3.AM === 'holinska' && M.assign[c.day].JIP3.PM === 'holinska').day;
+  M.assign[d].JIP3 = { AM: 'navratilova', PM: 'navratilova', lock: true };
+  M.assign[d].K2 = { AM: 'holinska', PM: null, lock: true };
+  M.assign[d].ODD = { ids: ['holinska'], lock: true };
   ctx = C.makeContext(SC, M);
   const msgs = C.checkMonth(ctx).filter(p => p.day === d).map(p => p.sev + ' ' + p.msg);
-  ok(msgs.indexOf('error Konz 2 (dop.): Muš – JIP mladší měsíce – smí jen na JIP 3') >= 0, msgs.join('|'));
-  ok(msgs.indexOf('error Oddělení: Muš je JIP mladší měsíce – smí jen na JIP 3') >= 0, msgs.join('|'));
-  ok(msgs.indexOf('warn JIP mladší měsíce Muš je volný, ale není na JIP 3 (odp.)') >= 0, msgs.join('|'));
+  ok(msgs.indexOf('error Konz 2 (dop.): Hol – JIP mladší měsíce – smí jen na JIP 3') >= 0, msgs.join('|'));
+  ok(msgs.indexOf('error Oddělení: Hol je JIP mladší měsíce – smí jen na JIP 3') >= 0, msgs.join('|'));
+  ok(msgs.indexOf('warn JIP mladší měsíce Hol je volný, ale není na JIP 3 (odp.)') >= 0, msgs.join('|'));
 });
-test('přednostní lékaři: Ei na JIP 1, Fia na JIP 2, kdykoli můžou', () => {
+test('přednostní lékaři: Ad na JIP 1, Ben na JIP 2, kdykoli můžou', () => {
   const M = novemberMonth(S0);
-  M.jipJunior = 'musinska';
+  M.jipJunior = 'holinska';
   M.assign = C.proposeDaily(C.makeContext(S0, M), {});
   const ctx = C.makeContext(S0, M);
   eq(verifyRules(ctx, { ignoreClinics: true }), []);
-  for (const [id, key] of [['eichlova', 'JIP1'], ['fialova', 'JIP2']]) {
+  for (const [id, key] of [['adamova', 'JIP1'], ['benesova', 'JIP2']]) {
     for (const { c, h } of workHalves(ctx)) {
       if (C.dailyBlockers(ctx, ctx.byId[id], c, h).length) continue;
       eq(M.assign[c.day][key][h], id, c.day + '. ' + h + ' ' + key);
@@ -390,7 +390,7 @@ test('přednostní lékaři: Ei na JIP 1, Fia na JIP 2, kdykoli můžou', () => 
 test('JIP 1 je obsazená, kdykoli je volný lékař s kompetencí (varianty 0–4)', () => {
   for (let seed = 0; seed <= 4; seed++) {
     const M = novemberMonth(SC);
-    M.jipJunior = 'musinska';
+    M.jipJunior = 'holinska';
     M.assign = C.proposeDaily(C.makeContext(SC, M), { seed });
     const ctx = C.makeContext(SC, M);
     for (const { c, h } of workHalves(ctx)) {
@@ -407,18 +407,18 @@ test('JIP 1 je obsazená, kdykoli je volný lékař s kompetencí (varianty 0–
 });
 test('ambulance bez obvyklého lékaře zůstane neobsazená („neobsazeno“, jen upozornění)', () => {
   const S = C.defaultSettings();
-  for (const id of ['simerova', 'fialova']) S.employees.find(e => e.id === id).comp.push('A:Sono');
-  S.clinics.find(a => a.id === 'a1').usual = 'simerova'; // Sono po dop.; Sono po odp. bez obvyklého
+  for (const id of ['zakova', 'benesova']) S.employees.find(e => e.id === id).comp.push('A:Sono');
+  S.clinics.find(a => a.id === 'a1').usual = 'zakova'; // Sono po dop.; Sono po odp. bez obvyklého
   const M = novemberMonth(S);
   M.assign = C.proposeDaily(C.makeContext(S, M), {});
   const ctx = C.makeContext(S, M);
-  eq([2, 9, 16, 23, 30].map(d => M.assign[d]['C:a1'].AM), ['simerova', 'simerova', null, 'simerova', 'simerova']); // 16. dovolená
+  eq([2, 9, 16, 23, 30].map(d => M.assign[d]['C:a1'].AM), ['zakova', 'zakova', null, 'zakova', 'zakova']); // 16. dovolená
   eq([2, 9, 16, 23, 30].map(d => M.assign[d]['C:a2'].PM), [null, null, null, null, null]);
   const probs = C.checkMonth(ctx).filter(p => p.key === 'C:a2' || p.key === 'C:a1');
   ok(probs.every(p => p.sev === 'warn'), JSON.stringify(probs));
   ok(probs.some(p => p.day === 2 && p.msg === 'Sono (odp.): neobsazeno – ambulance nemá obvyklého lékaře (Nastavení)'), JSON.stringify(probs));
   const model = C.rosterModel(ctx, C.checkMonth(ctx));
-  eq([model.rows[1].cells['CC:Sono|AM'].text, model.rows[1].cells['CC:Sono|PM'].text, model.rows[1].cells['CC:Sono|PM'].vacant], ['Šim', 'neobsazeno', true]);
+  eq([model.rows[1].cells['CC:Sono|AM'].text, model.rows[1].cells['CC:Sono|PM'].text, model.rows[1].cells['CC:Sono|PM'].vacant], ['Žák', 'neobsazeno', true]);
 });
 test('zavřená ambulance: návrh ji nechá, kontrola ji neřeší, v rozpisu „zavřeno“', () => {
   const M = novemberMonth(SC);
@@ -427,22 +427,22 @@ test('zavřená ambulance: návrh ji nechá, kontrola ji neřeší, v rozpisu �
   eq(M.assign[3]['C:a3'], { AM: null, PM: null, lock: true, closed: true });
   const ctx = C.makeContext(SC, M);
   eq(C.checkMonth(ctx).filter(p => p.day === 3 && p.key === 'C:a3'), []);
-  eq(M.assign[10]['C:a3'].AM, 'kralik');
+  eq(M.assign[10]['C:a3'].AM, 'dvorak');
   const cell = C.rosterModel(ctx, []).rows[2].cells['CC:EMG|AM'];
   eq([cell.text, cell.closed, cell.locked], ['zavřeno', true, false]);
 });
-test('zobrazení půldnů: samostatné sloupce dop./odp. a „Erb/Muš“', () => {
+test('zobrazení půldnů: samostatné sloupce dop./odp. a „Luk/Hol“', () => {
   const S = C.clone(SC);
   const M = novemberMonth(S);
   M.assign = C.proposeDaily(C.makeContext(S, M), {});
-  M.assign[2].K1 = { AM: 'erbertova', PM: 'musinska', lock: true };
+  M.assign[2].K1 = { AM: 'lukasova', PM: 'holinska', lock: true };
   S.halfView = 'cols';
   let model = C.rosterModel(C.makeContext(S, M), []);
   eq(model.cols.slice(4, 8).map(c => c.label), ['Konz 1 dop.', 'Konz 1 odp.', 'Konz 2 dop.', 'Konz 2 odp.']);
-  eq([model.rows[1].cells['K1|AM'].text, model.rows[1].cells['K1|PM'].text], ['Erb', 'Muš']);
+  eq([model.rows[1].cells['K1|AM'].text, model.rows[1].cells['K1|PM'].text], ['Luk', 'Hol']);
   S.halfView = 'slash';
   model = C.rosterModel(C.makeContext(S, M), []);
-  eq(model.rows[1].cells.K1.text, 'Erb/Muš');
+  eq(model.rows[1].cells.K1.text, 'Luk/Hol');
 });
 test('nastavení ze zálohy verze 1 dostane nová pravidla', () => {
   const v1 = C.clone(globalThis.ROZPIS_DEFAULTS);
@@ -451,17 +451,17 @@ test('nastavení ze zálohy verze 1 dostane nová pravidla', () => {
   delete v1.halfView; delete v1.clinicSubstitute;
   const S = C.normalizeSettings(v1);
   eq(S.positions.map(p => [p.id, p.usual, p.noService]),
-    [['K1', null, true], ['K2', null, false], ['JIP1', 'eichlova', false], ['JIP2', 'fialova', false], ['JIP3', '@jipml', false]]);
+    [['K1', null, true], ['K2', null, false], ['JIP1', 'adamova', false], ['JIP2', 'benesova', false], ['JIP3', '@jipml', false]]);
   eq([S.version, S.halfView, S.clinicSubstitute], [2, 'lines', false]);
 });
 
 print('Google (gviz)');
 test('převod odpovědi gviz na model listu', () => {
-  const h = { table: { rows: [{ c: [{ v: 'listopad26' }, { v: 'Jíra' }, null, { v: 'Fialová' }] }] } };
+  const h = { table: { rows: [{ c: [{ v: 'listopad26' }, { v: 'Vávra' }, null, { v: 'Benešová' }] }] } };
   const d = { table: { rows: [{ c: [{ v: 1, f: '1' }, null, null, { v: 'x' }] }] } };
   const model = C.modelFromGviz('listopad26', h, d);
   eq(model.rows[1], [{ v: '1', fill: null }, { v: '', fill: null }, { v: '', fill: null }, { v: 'x', fill: null }]);
-  eq(C.parseAbsenceSheet(model, S0).absences, { fialova: { 1: { label: 'x', colored: false } } });
+  eq(C.parseAbsenceSheet(model, S0).absences, { benesova: { 1: { label: 'x', colored: false } } });
 });
 
 print('\n' + passed + ' prošlo, ' + failed + ' selhalo');

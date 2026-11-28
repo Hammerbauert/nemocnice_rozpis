@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="cs">
 <head>
-<!-- Rozpis služeb – sestaveno 2026-11-28 17:40 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
+<!-- Rozpis služeb – sestaveno 2026-11-28 18:50 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
      Dlouhý blok na konci souboru je knihovna ExcelJS pro práci se soubory .xlsx. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -98,6 +98,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .side-label { padding-top: 10px; }
 .side-btn { font-size: 13.5px; padding: 7px 10px; }
 .side-btn.collapse { color: var(--muted); }
+.side-btn[hidden] { display: none; }
+/* Google Disk: barva podle stavu (v zúženém panelu je vidět jen ikona) */
+.side-btn.cloud.ok { color: var(--ok); }
+.side-btn.cloud.warn { color: var(--warn); background: var(--warn-soft); }
+.side-btn.cloud.err { color: var(--err); background: var(--err-soft); }
+.side-btn.cloud.busy .ico { animation: cloud-pulse 1.1s ease-in-out infinite; }
+@keyframes cloud-pulse { 50% { opacity: .3; } }
 
 /* zúžený panel (jen ikony) */
 body.nav-mini { --side-w: 68px; }
@@ -487,7 +494,8 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     </div>
     <nav id="tabs" class="nav" aria-label="Sekce"></nav>
     <div class="side-foot">
-      <div class="side-label">Záloha dat</div>
+      <div class="side-label">Data</div>
+      <button id="cloudBtn" type="button" class="side-btn cloud" hidden></button>
       <button id="saveBackup" type="button" class="side-btn" title="Stáhnout zálohu všech dat (nastavení i měsíců) do souboru .json"></button>
       <button id="loadBackup" type="button" class="side-btn" title="Načíst zálohu ze souboru .json (soubor lze také přetáhnout do okna)"></button>
       <button id="navToggle" type="button" class="side-btn collapse" title="Zúžit / rozšířit postranní panel"></button>
@@ -512,6 +520,26 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
 </div>
 <dialog id="dlg"></dialog>
 <div id="toasts" class="toasts no-print"></div>
+<script>/* config.js */
+/*
+ * Nastavení online verze aplikace (ukládání na Google Disk).
+ *
+ * googleClientId: „ID klienta OAuth“ z Google Cloud Console (typ Webová aplikace),
+ *   viz README → „Online verze a Google Disk“. Není to heslo – je vázané na adresu,
+ *   ze které aplikace běží (https://rozpis.github.io), takže může být veřejné.
+ *   Prázdné = tlačítko Google Disku se nezobrazí (aplikace funguje jen v prohlížeči).
+ * onlineUrl: adresa online verze (zobrazí se v aplikaci otevřené ze souboru).
+ */
+(function (root) {
+  'use strict';
+  root.ROZPIS_CONFIG = Object.assign({
+    googleClientId: '',
+    onlineUrl: 'https://rozpis.github.io/',
+    driveFileName: 'Rozpis – data.json',
+  }, root.ROZPIS_CONFIG || {}); // (testy mohou hodnoty nastavit předem)
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
 <script>/* defaults.js */
 /*
  * Výchozí nastavení aplikace Rozpis.
@@ -549,36 +577,36 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     positions: [
       { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, usual: null },
       { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, usual: null },
-      { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, usual: 'eichlova' },
-      { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, usual: 'fialova' },
+      { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, usual: 'adamova' },
+      { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, usual: 'benesova' },
       { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, usual: '@jipml' },
     ],
     employees: [
-      E('jira', 'Jíra', 'Jí', ['ST', 'JIP_ST']),
-      E('eichlova', 'Eichlová', 'Ei', ['ST', 'JIP_ST', 'KONZ'], { pref: 'JIP' }),
-      E('fialova', 'Fialová', 'Fia', ['ST', 'JIP_ST'], { pref: 'JIP' }),
-      E('rehackova', 'Řeháčková', 'Řeh', ['ST', 'JIP_ST']),
-      E('simerova', 'Šimerová', 'Šim', []),
-      E('kralik', 'Králík', 'Krá', []),
-      E('pilarova', 'Pilařová', 'Pil', ['ST', 'KONZ']),
-      E('lubianova', 'Lubianová', 'Lub', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
-      E('smutny', 'Smutný', 'Smu', []),
-      E('jehlarova', 'Jehlářová', 'Jeh', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
-      E('nemec', 'Němec', 'Něm', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
-      E('zanova', 'Záňová', 'Záň', ['ML', 'KONZ', 'ODD']),
-      E('hajkova', 'Hájková', 'Háj', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
-      E('musinska', 'Mušinská', 'Muš', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
-      E('marackova', 'Maráčková', 'Mar', ['ML', 'JIP_ML', 'ODD'], { pref: 'JIP' }),
-      E('mauerova', 'Mauerová', 'Mau', []),
-      E('vykydalova', 'Vykydalová', 'Vyk', []),
-      E('knittelova', 'Knittelová', 'Kni', ['ST']),
-      E('trnena', 'Trněná', 'Trn', ['ST', 'JIP_ST', 'KONZ']),
-      E('reznickova', 'Řezníčková', 'Řez', ['KONZ'], { workdays: [5] }),
-      E('dienelt', 'Dienelt', 'Die', []),
-      E('erbertova', 'Erbertová', 'Erb', ['KONZ', 'ODD']),
-      E('zeleny', 'Zelený', 'Zel', []),
-      E('havlikova', 'Havlíková', 'Hav', ['ST']),
-      E('peprlova', 'Peprlová', 'Pep', ['ML']),
+      E('vavra', 'Vávra', 'Vá', ['ST', 'JIP_ST']),
+      E('adamova', 'Adamová', 'Ad', ['ST', 'JIP_ST', 'KONZ'], { pref: 'JIP' }),
+      E('benesova', 'Benešová', 'Ben', ['ST', 'JIP_ST'], { pref: 'JIP' }),
+      E('cermakova', 'Čermáková', 'Čer', ['ST', 'JIP_ST']),
+      E('zakova', 'Žáková', 'Žák', []),
+      E('dvorak', 'Dvořák', 'Dvo', []),
+      E('kolarova', 'Kolářová', 'Kol', ['ST', 'KONZ']),
+      E('urbanova', 'Urbanová', 'Urb', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('vesely', 'Veselý', 'Ves', []),
+      E('kovarova', 'Kovářová', 'Kov', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('riha', 'Říha', 'Říh', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('stastna', 'Šťastná', 'Šťa', ['ML', 'KONZ', 'ODD']),
+      E('peskova', 'Pešková', 'Peš', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('holinska', 'Holinská', 'Hol', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('navratilova', 'Navrátilová', 'Nav', ['ML', 'JIP_ML', 'ODD'], { pref: 'JIP' }),
+      E('nagyova', 'Nagyová', 'Nag', []),
+      E('fiserova', 'Fišerová', 'Fiš', []),
+      E('gregorova', 'Gregorová', 'Gre', ['ST']),
+      E('bila', 'Bílá', 'Bíl', ['ST', 'JIP_ST', 'KONZ']),
+      E('cechova', 'Čechová', 'Čec', ['KONZ'], { workdays: [5] }),
+      E('stanek', 'Staněk', 'Sta', []),
+      E('lukasova', 'Lukášová', 'Luk', ['KONZ', 'ODD']),
+      E('pospisil', 'Pospíšil', 'Pos', []),
+      E('jelinkova', 'Jelínková', 'Jel', ['ST']),
+      E('oravcova', 'Oravcová', 'Ora', ['ML']),
     ],
     clinics: [
       { id: 'a1', name: 'Sono', dow: 1, half: 'AM', usual: null },
@@ -615,7 +643,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
  *                funkce; předává se všem výpočtům.
  *
  * Půldny: AM = dopoledne, PM = odpoledne. Pozice Konz/JIP se obsazují po půldnech
- * (zápis „Erb/Muš“ = dopoledne Erb, odpoledne Muš), ambulance mají pevný půlden.
+ * (zápis „Luk/Hol“ = dopoledne Luk, odpoledne Hol), ambulance mají pevný půlden.
  */
 (function (root, factory) {
   'use strict';
@@ -661,7 +689,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   const HALF_VIEWS = [
     { code: 'lines', label: 'dvě zkratky pod sebou (nahoře dop., dole odp.)' },
     { code: 'cols', label: 'samostatné sloupce dop. / odp. u každé pozice' },
-    { code: 'slash', label: 'v jedné buňce „Erb/Muš“ (dop./odp.)' },
+    { code: 'slash', label: 'v jedné buňce „Luk/Hol“ (dop./odp.)' },
   ];
 
   /*
@@ -675,7 +703,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     emptyOptional: 200,   // neobsazené nepovinné místo (JIP 1): obsadí se, je-li kdo volný
     clinicUsual: -50,     // obvyklý lékař ambulance
     clinicCount: 3,       // × počet dosavadních ambulancí lékaře v měsíci (zástupy rovnoměrně)
-    posUsual: -25,        // přednostní lékař pozice (např. Ei na JIP 1, Fia na JIP 2)
+    posUsual: -25,        // přednostní lékař pozice (např. Ad na JIP 1, Ben na JIP 2)
     juniorUsual: -80,     // JIP mladší měsíce na své pozici (JIP 3)
     juniorComp: -8,       // na pozici JIP mladší měsíce jiný lékař s kompetencí JIP mladší (bez JIP starší)
     prefMatch: -30,       // „Preferuje“ odpovídá skupině pozice (JIP / Konz)
@@ -889,10 +917,13 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     if (!(S.version >= 2)) {
       const pos = id => S.positions.find(p => p.id === id && p.usual === undefined);
       const emp = id => S.employees.some(e => e.id === id) ? id : null;
+      // přednostní lékaři JIP 1 a JIP 2 podle defaults.js (jen pokud takový zaměstnanec existuje)
+      const D = (typeof globalThis !== 'undefined' && globalThis.ROZPIS_DEFAULTS) || {};
+      const defUsual = id => { const d = (D.positions || []).find(p => p.id === id); return d && d.usual ? emp(d.usual) : null; };
       const k1 = S.positions.find(p => p.id === 'K1');
       if (k1 && k1.noService == null) k1.noService = true;
-      if (pos('JIP1')) pos('JIP1').usual = emp('eichlova');
-      if (pos('JIP2')) pos('JIP2').usual = emp('fialova');
+      if (pos('JIP1')) pos('JIP1').usual = defUsual('JIP1');
+      if (pos('JIP2')) pos('JIP2').usual = defUsual('JIP2');
       if (pos('JIP3')) pos('JIP3').usual = JUNIOR;
       S.version = 2;
     }
@@ -1628,7 +1659,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
 
   /**
    * Text sloupce „Stáže, dovolená“: souvislé úseky nepřítomnosti (přes víkendy
-   * a svátky), zapsané u prvního pracovního dne úseku, např. „Fia 16-23.“.
+   * a svátky), zapsané u prvního pracovního dne úseku, např. „Ben 16-23.“.
    * Vrací {den: [texty]}.
    */
   function absenceSummary(ctx) {
@@ -1730,7 +1761,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
 
   /**
    * Text buňky pozice. Celý den stejný lékař = jedna zkratka. Jinak podle mode:
-   * 'lines' = „Erb\nMuš“ (nahoře dopoledne, dole odpoledne), 'slash' = „Erb/Muš“.
+   * 'lines' = „Luk\nHol“ (nahoře dopoledne, dole odpoledne), 'slash' = „Luk/Hol“.
    */
   function posText(ctx, v, mode) {
     if (!v) return '';
@@ -1842,6 +1873,427 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
 });
 
 </script>
+<script>/* drive.js */
+/*
+ * Google Disk: přihlášení (Google Identity Services) a čtení/zápis jednoho souboru
+ * přes Drive API v3. Žádná logika synchronizace – ta je v sync.js.
+ *
+ * Oprávnění drive.file: aplikace vidí jen soubory, které sama vytvořila. Soubor je
+ * soukromý ve vašem Disku; přístupový token platí hodinu a drží se jen v této kartě
+ * prohlížeče (sessionStorage).
+ */
+(function (root) {
+  'use strict';
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const API = 'https://www.googleapis.com/drive/v3';
+  const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+  const GIS_SRC = 'https://accounts.google.com/gsi/client';
+  const TOKEN_KEY = 'rozpis.gtoken.v1';
+  const FIELDS = 'id,name,version,modifiedTime,webViewLink,trashed';
+  const TAG = "appProperties has { key='rozpis' and value='data' }";
+
+  const cfg = () => root.ROZPIS_CONFIG || {};
+  let tokenClient = null, pending = null, token = null, readyPromise = null;
+
+  /** Online verze (http/https) s vyplněným Client ID. */
+  function supported() {
+    return typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && !!cfg().googleClientId;
+  }
+
+  // ------------------------------------------------------------------ token
+  function loadToken() {
+    try { const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null'); if (t && t.exp > Date.now()) token = t; } catch (e) { /* nic */ }
+  }
+  function setToken(access, expiresIn) {
+    token = { t: access, exp: Date.now() + (Number(expiresIn) || 3600) * 1000 };
+    try { sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token)); } catch (e) { /* nic */ }
+  }
+  function clearToken() {
+    token = null;
+    try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* nic */ }
+  }
+  /** Zbývající platnost tokenu v ms (0 = žádný). */
+  function tokenLeft() { return token ? Math.max(0, token.exp - Date.now()) : 0; }
+  function hasToken() { return tokenLeft() > 60000; }
+
+  // ------------------------------------------------------------- přihlášení
+  /** Načte knihovnu Google pro přihlášení (jednou). */
+  function ready() {
+    if (!supported()) return Promise.reject(new Error('Google Disk není nastaven'));
+    if (readyPromise) return readyPromise;
+    readyPromise = new Promise((resolve, reject) => {
+      const init = () => {
+        try {
+          tokenClient = root.google.accounts.oauth2.initTokenClient({
+            client_id: cfg().googleClientId,
+            scope: SCOPE,
+            callback: resp => {
+              const p = pending; pending = null;
+              if (!p) return;
+              if (!resp || resp.error) return p.reject(new Error(resp && (resp.error_description || resp.error) || 'přihlášení se nezdařilo'));
+              if (!root.google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE)) return p.reject(new Error('nebyl povolen přístup k souborům na Google Disku'));
+              setToken(resp.access_token, resp.expires_in);
+              p.resolve();
+            },
+            error_callback: err => {
+              const p = pending; pending = null;
+              if (!p) return;
+              const type = err && err.type;
+              p.reject(Object.assign(new Error(
+                type === 'popup_closed' ? 'okno přihlášení bylo zavřeno'
+                  : type === 'popup_failed_to_open' ? 'prohlížeč zablokoval okno přihlášení (povolte vyskakovací okna)'
+                    : (err && err.message) || 'přihlášení se nezdařilo'), { popup: type }));
+            },
+          });
+          resolve();
+        } catch (e) { reject(e); }
+      };
+      if (root.google && root.google.accounts && root.google.accounts.oauth2) return init();
+      const s = document.createElement('script');
+      s.src = GIS_SRC; s.async = true;
+      s.onload = init;
+      s.onerror = () => { readyPromise = null; reject(new Error('nelze načíst přihlášení Google (jste připojeni k internetu?)')); };
+      document.head.append(s);
+    });
+    return readyPromise;
+  }
+  function isReady() { return !!tokenClient; }
+
+  /**
+   * Otevře okno přihlášení Google. Musí se volat přímo z kliknutí, jinak ho
+   * prohlížeč zablokuje. S již uděleným souhlasem se okno samo hned zavře.
+   */
+  function signIn(hint) {
+    if (!tokenClient) return Promise.reject(new Error('přihlášení Google se ještě načítá, zkuste to za chvíli'));
+    if (pending) { pending.reject(new Error('přerušeno')); pending = null; }
+    return new Promise((resolve, reject) => {
+      pending = { resolve, reject };
+      const opt = { prompt: '' };
+      if (hint) opt.login_hint = hint;
+      tokenClient.requestAccessToken(opt);
+    });
+  }
+  function signingIn() { return !!pending; }
+
+  function signOut() {
+    const t = token && token.t;
+    clearToken();
+    try { if (t && root.google) root.google.accounts.oauth2.revoke(t, () => {}); } catch (e) { /* nic */ }
+  }
+
+  // ---------------------------------------------------------------- Drive API
+  function authError() { return Object.assign(new Error('přihlášení ke Google Disku vypršelo'), { auth: true }); }
+
+  async function call(method, url, body, type) {
+    if (!hasToken()) throw authError();
+    const headers = { Authorization: 'Bearer ' + token.t };
+    if (type) headers['Content-Type'] = type;
+    let r;
+    try { r = await fetch(url, { method, headers, body, cache: 'no-store' }); } catch (e) { throw new Error('Google Disk není dostupný (' + e.message + ')'); }
+    if (r.status === 401) { clearToken(); throw authError(); }
+    if (r.status === 404) return null;
+    if (!r.ok) {
+      let msg = '';
+      try { const j = await r.json(); msg = j.error && j.error.message || ''; } catch (e) { /* nic */ }
+      throw Object.assign(new Error('Google Disk odpověděl chybou ' + r.status + (msg ? ': ' + msg : '')), { status: r.status });
+    }
+    return r;
+  }
+  const json = async r => r && r.json();
+
+  /** Účet, ke kterému je aplikace připojena: { email, name }. */
+  async function user() {
+    const j = await json(await call('GET', API + '/about?fields=user(emailAddress,displayName)'));
+    return j && j.user ? { email: j.user.emailAddress || '', name: j.user.displayName || '' } : null;
+  }
+  /** Nejnovější datový soubor aplikace na Disku (nebo null). */
+  async function find() {
+    const q = new URLSearchParams({ q: TAG + ' and trashed = false', orderBy: 'modifiedTime desc', pageSize: '10', spaces: 'drive', fields: 'files(' + FIELDS + ')' });
+    const j = await json(await call('GET', API + '/files?' + q));
+    return (j && j.files && j.files[0]) || null;
+  }
+  async function meta(id) { return json(await call('GET', API + '/files/' + encodeURIComponent(id) + '?fields=' + FIELDS)); }
+  async function read(id) {
+    const r = await call('GET', API + '/files/' + encodeURIComponent(id) + '?alt=media');
+    return r ? r.text() : null;
+  }
+  // Jednoduché nahrání (multipart / media) zvládne soubor do 5 MB – data aplikace mají
+  // řádově desítky kB na měsíc, takže to stačí na roky. Pak by bylo potřeba „resumable“ nahrávání.
+  async function create(text) {
+    const boundary = 'rozpis' + Math.random().toString(36).slice(2);
+    const metaJson = JSON.stringify({ name: cfg().driveFileName || 'Rozpis – data.json', mimeType: 'application/json', appProperties: { rozpis: 'data' } });
+    const body = new Blob([
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + metaJson + '\r\n',
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n', text, '\r\n--' + boundary + '--',
+    ]);
+    return json(await call('POST', UPLOAD + '?uploadType=multipart&fields=' + FIELDS, body, 'multipart/related; boundary=' + boundary));
+  }
+  async function update(id, text) {
+    return json(await call('PATCH', UPLOAD + '/' + encodeURIComponent(id) + '?uploadType=media&fields=' + FIELDS, text, 'application/json; charset=UTF-8'));
+  }
+
+  loadToken();
+  root.RozpisDrive = { supported, ready, isReady, signIn, signingIn, signOut, hasToken, tokenLeft, user, find, meta, read, create, update };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>/* sync.js */
+/*
+ * Synchronizace dat aplikace s jedním souborem na Google Disku (přenos: drive.js).
+ *
+ * Data jsou rozdělena na klíče: „settings“ (nastavení) a měsíce („2026-12“ …).
+ * Soubor na Disku má formát zálohy (lze ho načíst i tlačítkem „Načíst zálohu“) a navíc
+ * u každého klíče revizi (čas změny + náhodný kód). Prohlížeč si pamatuje:
+ *   base  – revizi z Disku, ze které místní data vycházejí,
+ *   dirty – klíče změněné zde od poslední synchronizace (s novou revizí).
+ * Při synchronizaci se pro každý klíč rozhodne:
+ *   – změněn jen na Disku   → převezme se,
+ *   – změněn jen zde        → nahraje se,
+ *   – změněn na obou místech → uživatel vybere, kterou verzi ponechat
+ *     (starší verze zůstanou v historii souboru na Disku).
+ * Smazaný měsíc se na Disk zapíše jako null, aby se z jiného zařízení nevrátil.
+ */
+(function (root) {
+  'use strict';
+  const META_KEY = 'rozpis.sync.v1';
+  const SETTINGS = 'settings';
+
+  function newRev(now) { return new Date(now == null ? Date.now() : now).toISOString() + '#' + Math.random().toString(36).slice(2, 6); }
+  function revTime(rev) { return rev && rev !== 'legacy' ? String(rev).split('#')[0] : null; }
+  const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+
+  /**
+   * Porovná místní data s obsahem souboru na Disku (čistá funkce).
+   *   local:   { get(k) → hodnota | null, base: {k: rev}, dirty: {k: rev} }
+   *   remote:  { values: {k: hodnota | null}, revs: {k: rev} }, nebo null = soubor není
+   *   resolve: {k: 'local' | 'remote'} – rozhodnutí uživatele u konfliktů
+   * Vrací { take: {k: hodnota | null} (zapsat místně), conflicts: [k], base, dirty }.
+   */
+  function merge(local, remote, resolve) {
+    resolve = resolve || {};
+    const base = Object.assign({}, local.base), dirty = Object.assign({}, local.dirty);
+    const R = remote || { values: {}, revs: {} };
+    const take = {}, conflicts = [];
+    const keys = new Set([...Object.keys(R.revs), ...Object.keys(dirty), ...Object.keys(base)]);
+    for (const k of keys) {
+      const rr = R.revs[k];
+      const rv = R.values[k] == null ? null : R.values[k];
+      if (dirty[k]) {
+        if (rr === undefined || rr === base[k]) continue;            // na Disku beze změny → nahrát
+        if (same(local.get(k), rv)) { base[k] = rr; delete dirty[k]; continue; } // obsah stejný
+        if (resolve[k] === 'remote') { take[k] = rv; base[k] = rr; delete dirty[k]; }
+        else if (resolve[k] === 'local') { base[k] = rr; dirty[k] = newRev(); }
+        else conflicts.push(k);
+      } else if (rr === undefined) {
+        if (base[k] !== undefined) dirty[k] = base[k];                // soubor na Disku byl nahrazen → nahrát znovu
+      } else if (rr !== base[k]) {
+        if (!same(local.get(k), rv)) take[k] = rv;
+        base[k] = rr;
+      }
+    }
+    return { take, conflicts, base, dirty };
+  }
+
+  /** Obsah souboru na Disku: formát zálohy + revize klíčů. */
+  function buildDoc(keys, get, revs, now) {
+    const doc = { app: 'rozpis', version: 1, exported: new Date(now == null ? Date.now() : now).toISOString(), settings: null, months: {}, revs: {} };
+    for (const k of keys) {
+      const v = get(k);
+      if (k === SETTINGS) doc.settings = v == null ? null : v;
+      else doc.months[k] = v == null ? null : v;
+      doc.revs[k] = revs[k];
+    }
+    return doc;
+  }
+
+  function parseDoc(text) {
+    let d;
+    try { d = JSON.parse(text); } catch (e) { throw new Error('soubor na Google Disku není platný JSON'); }
+    if (!d || d.app !== 'rozpis') throw new Error('soubor na Google Disku není záloha aplikace Rozpis');
+    const values = {}, revs = {}, r = d.revs || {};
+    if (d.settings) { values[SETTINGS] = d.settings; revs[SETTINGS] = r[SETTINGS] || 'legacy'; }
+    for (const k in d.months || {}) { values[k] = d.months[k]; revs[k] = r[k] || 'legacy'; }
+    return { values, revs, exported: d.exported || null };
+  }
+
+  /**
+   * Řízení synchronizace. o = {
+   *   drive    – RozpisDrive (nebo náhrada v testech),
+   *   store    – { keys(), get(k), set(k, v | null) } místní data (set nesmí volat touched),
+   *   kv       – { get(key), set(key, v) } úložiště stavu synchronizace,
+   *   meaningful(k, v) – má klíč smysl nahrát při prvním připojení (není prázdný / výchozí)?
+   *   flush()  – zapsat rozpracovaný stav aplikace do store,
+   *   applied(keys) – store byl změněn daty z Disku → znovu načíst a překreslit,
+   *   askConflicts(list) → Promise<'local' | 'remote' | null>,
+   *   status(info), busy() → true = teď nesahat na data (otevřený dialog),
+   *   timers, now – jen pro testy }
+   */
+  function create(o) {
+    const now = o.now || (() => Date.now());
+    const timers = o.timers || { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id) };
+    const blank = () => ({ linked: false, fileId: null, version: null, email: '', fileLink: '', base: {}, dirty: {}, lastSync: null });
+    let meta = Object.assign(blank(), o.kv.get(META_KEY) || {});
+    let state = meta.linked ? 'auth' : 'off', error = '', running = null, again = false, timer = null, offline = false, userTried = false;
+
+    const saveMeta = () => o.kv.set(META_KEY, meta);
+    const nDirty = () => Object.keys(meta.dirty).length;
+    function info() {
+      return { state, error, linked: meta.linked, email: meta.email, lastSync: meta.lastSync, fileLink: meta.fileLink, pending: nDirty(), offline };
+    }
+    function setState(s, err) { state = s; error = err || ''; if (o.status) o.status(info()); }
+    function idle() { return !meta.linked ? 'off' : !o.drive.hasToken() ? 'auth' : nDirty() ? 'pending' : 'ok'; }
+
+    /** Místní změna klíče k (volá úložiště aplikace). */
+    function touched(k) {
+      if (!meta.linked) return;
+      meta.dirty[k] = newRev(now());
+      saveMeta();
+      schedule(1500);
+    }
+    function schedule(ms) {
+      if (!meta.linked) return;
+      timers.clear(timer);
+      timer = null;
+      if (!o.drive.hasToken()) { if (!running) setState(idle()); return; }
+      if (!running) setState('pending');
+      timer = timers.set(() => { timer = null; run(); }, ms);
+    }
+
+    function run() {
+      if (running) { again = true; return running; }
+      if (!meta.linked) return Promise.resolve();
+      timers.clear(timer);
+      timer = null;
+      running = Promise.resolve().then(async () => {
+        try {
+          let n = 0;
+          do { again = false; await step(); } while (again && ++n < 5);
+          setState(idle());
+          if (again) schedule(10000);
+        } catch (e) {
+          if (e && e.auth) setState('auth');
+          else if (e && e.conflict) setState('conflict', 'Data byla změněna na Disku i zde – vyberte, kterou verzi ponechat.');
+          else if (e && e.busy) { setState(idle()); schedule(4000); }
+          else setState('error', (e && e.message) || String(e));
+        } finally { running = null; }
+      });
+      return running;
+    }
+
+    function localView() { return { get: k => o.store.get(k), base: meta.base, dirty: meta.dirty }; }
+
+    async function step() {
+      if (!o.drive.hasToken()) throw Object.assign(new Error('auth'), { auth: true });
+      if (o.busy && o.busy()) throw Object.assign(new Error('busy'), { busy: true });
+      if (!meta.email && !userTried) {
+        userTried = true;
+        try { const u = await o.drive.user(); if (u) meta.email = u.email; } catch (e) { if (e && e.auth) throw e; }
+      }
+      // 1. najít soubor na Disku
+      let file = meta.fileId ? await o.drive.meta(meta.fileId) : null;
+      if (file && file.trashed) file = null;
+      if (!file) {
+        file = await o.drive.find();
+        meta.fileId = file ? file.id : null;
+        meta.version = null;
+      }
+      if (file) meta.fileLink = file.webViewLink || meta.fileLink;
+      // 2. stáhnout a sloučit, pokud se soubor od poslední synchronizace změnil (nebo neexistuje)
+      if (!file || String(file.version) !== String(meta.version)) {
+        if (file) setState('sync');
+        const remote = file ? parseDoc(await o.drive.read(file.id)) : null;
+        if (o.busy && o.busy()) throw Object.assign(new Error('busy'), { busy: true });
+        o.flush();
+        let res = merge(localView(), remote);
+        if (res.conflicts.length) {
+          setState('conflict');
+          const choice = await o.askConflicts(res.conflicts.map(k => ({
+            key: k, localTime: revTime(meta.dirty[k]), remoteTime: revTime(remote.revs[k]),
+          })));
+          if (choice !== 'local' && choice !== 'remote') throw Object.assign(new Error('conflict'), { conflict: true });
+          o.flush();
+          const resolve = {};
+          for (const k of res.conflicts) resolve[k] = choice;
+          res = merge(localView(), remote, resolve);
+          if (res.conflicts.length) { again = true; return; } // mezitím další změna
+        }
+        const changed = Object.keys(res.take);
+        for (const k of changed) o.store.set(k, res.take[k]);
+        meta.base = res.base;
+        meta.dirty = res.dirty;
+        meta.version = file ? String(file.version) : null;
+        saveMeta();
+        if (changed.length) o.applied(changed);
+      }
+      // 3. nahrát místní změny (nový soubor vždy obsahuje aspoň nastavení)
+      o.flush();
+      if (!file && !nDirty() && o.store.get(SETTINGS) != null) meta.dirty[SETTINGS] = newRev(now());
+      const dirty = Object.assign({}, meta.dirty);
+      const keys = Object.keys(dirty);
+      if (keys.length) {
+        if (file) {
+          const m2 = await o.drive.meta(file.id);
+          if (!m2 || m2.trashed || String(m2.version) !== String(meta.version)) { again = true; return; } // mezitím zápis jinde
+        }
+        const all = Array.from(new Set([...Object.keys(meta.base), ...keys]));
+        const revs = {};
+        for (const k of all) revs[k] = dirty[k] || meta.base[k];
+        const text = JSON.stringify(buildDoc(all, k => o.store.get(k), revs, now()));
+        setState('sync');
+        const res = file ? await o.drive.update(file.id, text) : await o.drive.create(text);
+        if (!res || !res.id) { meta.fileId = null; again = true; return; }
+        meta.fileId = res.id;
+        meta.version = String(res.version);
+        meta.fileLink = res.webViewLink || meta.fileLink;
+        for (const k of keys) {
+          meta.base[k] = dirty[k];
+          if (meta.dirty[k] === dirty[k]) delete meta.dirty[k];
+        }
+        if (nDirty()) again = true; // změna během nahrávání → hned znovu
+      }
+      meta.lastSync = new Date(now()).toISOString();
+      saveMeta();
+    }
+
+    /** Připojit (z kliknutí – otevře okno přihlášení Google) a synchronizovat. */
+    function connect() {
+      offline = false;
+      let p;
+      try { p = o.drive.signIn(meta.email); } catch (e) { p = Promise.reject(e); }
+      return p.then(() => {
+        if (!meta.linked) {
+          o.flush(); // uložit stav aplikace ještě před propojením (jinak by se první zápis bral jako změna zde)
+          meta = Object.assign(blank(), { linked: true });
+          for (const k of o.store.keys()) if (o.meaningful(k, o.store.get(k))) meta.dirty[k] = newRev(now());
+          saveMeta();
+        }
+        return run();
+      }, e => { setState(idle(), meta.linked ? '' : e.message); throw e; });
+    }
+    /** Odpojit toto zařízení (data v prohlížeči i na Disku zůstanou). */
+    function unlink() {
+      timers.clear(timer);
+      meta = blank();
+      saveMeta();
+      o.drive.signOut();
+      setState('off');
+    }
+    function workOffline() { offline = true; setState(idle()); }
+
+    return {
+      touched, run, connect, unlink, workOffline, info,
+      linked: () => meta.linked,
+      offline: () => offline,
+      /** Neuložené změny, které by se zavřením stránky na Disk nedostaly. */
+      unsaved: () => meta.linked && o.drive.hasToken() && (nDirty() > 0 || !!running),
+      refresh: () => setState(running ? 'sync' : state === 'conflict' || state === 'error' ? state : idle(), error),
+    };
+  }
+
+  root.RozpisSync = { create, merge, buildDoc, parseDoc, newRev, revTime, META_KEY };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
 <script>/* app.js */
 /*
  * Rozpis služeb a denního provozu – uživatelské rozhraní.
@@ -1863,7 +2315,13 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; }
   }
   function lsSet(k, v) {
-    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) {
+    try {
+      const s = JSON.stringify(v);
+      if (localStorage.getItem(k) === s) return true;
+      localStorage.setItem(k, s);
+      dataTouched(k);
+      return true;
+    } catch (e) {
       if (!storageWarned) {
         storageWarned = true;
         toast('Data nelze uložit do prohlížeče (' + e.message + '). Ukládejte zálohu do souboru (Nastavení).', 'error', 9000);
@@ -1871,10 +2329,19 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       return false;
     }
   }
-  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* nic */ } }
+  function lsDel(k) {
+    try { if (localStorage.getItem(k) == null) return; localStorage.removeItem(k); dataTouched(k); } catch (e) { /* nic */ }
+  }
   function lsKeys() {
     try { const out = []; for (let i = 0; i < localStorage.length; i++) out.push(localStorage.key(i)); return out; } catch (e) { return []; }
   }
+
+  // Google Disk (sync.js): data = klíč „settings“ + klíče měsíců „2026-12“; stav UI se nesynchronizuje
+  const Drive = window.RozpisDrive, Sync = window.RozpisSync;
+  let sync = null;
+  function dataKey(k) { return k === KEY_SETTINGS ? 'settings' : String(k).indexOf(KEY_MONTH) === 0 ? k.slice(KEY_MONTH.length) : null; }
+  function storageKey(dk) { return dk === 'settings' ? KEY_SETTINGS : KEY_MONTH + dk; }
+  function dataTouched(k) { const dk = dataKey(k); if (dk && sync) sync.touched(dk); }
 
   // ======================================================================= stav
   const today = new Date();
@@ -1912,7 +2379,11 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     lsSet(KEY_MONTH + C.monthKey(state.M.year, state.M.month), state.M);
     lsSet(KEY_UI, { y: state.M.year, m: state.M.month, tab: state.tab, navMini: state.navMini });
   }
-  window.addEventListener('beforeunload', saveNow);
+  window.addEventListener('beforeunload', e => {
+    saveNow();
+    // změny, které se ještě nenahrály na Google Disk → prohlížeč se zeptá, zda opravdu odejít
+    if (sync && sync.unsaved()) { e.preventDefault(); e.returnValue = ''; }
+  });
   window.addEventListener('pagehide', saveNow);
 
   function ctx() { return C.makeContext(state.S, state.M); }
@@ -1973,6 +2444,11 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
     clipboard: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3.8c0-.4.4-.8.8-.8h4.4c.4 0 .8.4.8.8v.7M9 11h6M9 15h4"/>',
     wand: '<path d="M4 20L15.5 8.5M13.5 6.5l2-2 4 4-2 2M8 3v3M6.5 4.5h3M19 14v3M17.5 15.5h3"/>',
+    cloud: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/>',
+    cloudOk: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/><path d="M9.3 14.2l2 2 3.6-3.7"/>',
+    cloudUp: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/><path d="M12 16.6v-5M9.8 13.6l2.2-2.2 2.2 2.2"/>',
+    cloudOff: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/><path d="M4 4l16 16"/>',
+    cloudAlert: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/><path d="M12 11.2v2.8M12 16.4v.1"/>',
   };
   function icon(name) {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -2149,14 +2625,210 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   }
 
   function welcome() {
+    const drive = Drive && Drive.supported();
     openDialog('Vítejte v aplikaci Rozpis', [
       h('p', null, 'V tomto prohlížeči zatím nejsou žádná data.'),
+      drive ? h('p', null, 'Ukládáte data na Google Disk (nebo chcete začít)? Připojte ho – nastavení i rozpracované měsíce se načtou a dál se budou ukládat automaticky do souboru „' + cfgFileName() + '“ na vašem Disku.') : null,
       h('p', null, 'Máte zálohu (soubor .json z tlačítka „Uložit zálohu“)? Načtěte ji. Obnoví nastavení (zaměstnance, kompetence, ambulance) i rozpracované měsíce.'),
       h('p', { class: 'muted' }, 'Bez zálohy začnete s ukázkovým nastavením a upravíte ho v záložce Nastavení. Zálohu lze načíst kdykoli tlačítkem „Načíst zálohu“ vlevo dole nebo přetažením souboru .json do okna.'),
     ], [
-      { label: 'Načíst zálohu ze souboru…', primary: true, onclick: pickBackup },
+      drive ? { label: 'Připojit Google Disk', primary: true, onclick: connectDrive } : null,
+      { label: 'Načíst zálohu ze souboru…', primary: !drive, onclick: pickBackup },
       { label: 'Začít s ukázkovým nastavením' },
     ]);
+  }
+
+  // ============================================================ Google Disk
+  // Přihlášení a přenos: drive.js, slučování změn: sync.js. Zde jen napojení na aplikaci.
+  function cfgFileName() { return (window.ROZPIS_CONFIG || {}).driveFileName || 'Rozpis – data.json'; }
+  function monthHasData(M) {
+    if (!M) return false;
+    if (M.sheet || M.jipJunior) return true;
+    if (Object.values(M.services || {}).some(s => s && (s.ST || s.ML))) return true;
+    return ['assign', 'notes', 'absOverrides', 'dayOverrides'].some(f => M[f] && Object.keys(M[f]).length > 0);
+  }
+  function keyTitle(k) {
+    if (k === 'settings') return 'nastavení';
+    const m = /^(\d{4})-(\d{2})$/.exec(k);
+    return m ? C.monthTitle(+m[1], +m[2]) : k;
+  }
+  function askConflicts(list) {
+    return new Promise(resolve => {
+      let done = false;
+      const finish = v => { if (!done) { done = true; resolve(v); } };
+      openDialog('Změny na dvou místech', [
+        h('p', null, 'Tyto údaje se mezitím změnily na Google Disku (na jiném zařízení) i zde v prohlížeči:'),
+        h('ul', { class: 'msglist' }, list.map(c => h('li', null, h('b', null, keyTitle(c.key).replace(/^./, s => s.toUpperCase())),
+          ' – na Disku ' + (c.remoteTime ? fmtDateTime(c.remoteTime) : 'dříve') + ', zde ' + (c.localTime ? fmtDateTime(c.localTime) : 'dříve')))),
+        h('p', null, 'Kterou verzi ponechat? Druhá se přepíše.'),
+        h('p', { class: 'muted' }, 'Přepsaná verze z Disku zůstane v historii souboru (na Disku: soubor → Spravovat verze). Před volbou „z tohoto zařízení“ si můžete stáhnout zálohu.'),
+      ], [
+        { label: 'Ponechat verzi z Google Disku', primary: true, onclick: () => finish('remote') },
+        { label: 'Ponechat verzi z tohoto zařízení', onclick: () => finish('local') },
+        { label: 'Rozhodnout později', onclick: () => finish(null) },
+      ]);
+      $('#dlg').addEventListener('close', () => setTimeout(() => finish(null), 0), { once: true });
+    });
+  }
+
+  let sessionConnected = false, lastErrToast = '', lastState = '';
+  if (Drive && Sync && Drive.supported()) {
+    sync = Sync.create({
+      drive: Drive,
+      store: {
+        keys: () => lsKeys().map(dataKey).filter(Boolean),
+        get: dk => lsGet(storageKey(dk)),
+        set: (dk, v) => {
+          try { if (v == null) localStorage.removeItem(storageKey(dk)); else localStorage.setItem(storageKey(dk), JSON.stringify(v)); }
+          catch (e) { toast('Data z Google Disku nelze uložit do prohlížeče (' + e.message + ').', 'error', 9000); }
+        },
+      },
+      kv: { get: lsGet, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* nic */ } } },
+      meaningful: (k, v) => k === 'settings' ? JSON.stringify(v) !== JSON.stringify(C.defaultSettings()) : monthHasData(v),
+      flush: saveNow,
+      applied: keys => {
+        if (keys.indexOf('settings') >= 0) state.S = C.normalizeSettings(lsGet(KEY_SETTINGS) || C.defaultSettings());
+        state.M = loadMonth(state.M.year, state.M.month);
+        render();
+        toast('Načteno z Google Disku: ' + keys.map(keyTitle).join(', '), 'ok', 4500);
+      },
+      askConflicts,
+      busy: () => $('#dlg').open,
+      status: cloudStatus,
+    });
+  }
+
+  const CLOUD_UI = {
+    off: { ic: 'cloud', label: 'Google Disk', cls: '', title: 'Připojit Google Disk – data se budou ukládat online a budou na všech vašich zařízeních' },
+    auth: { ic: 'cloudOff', label: 'Připojit Disk', cls: 'warn', title: 'Nepřipojeno ke Google Disku – změny se ukládají jen v prohlížeči. Kliknutím se připojíte.' },
+    pending: { ic: 'cloudUp', label: 'Ukládám…', cls: '', title: 'Změny se za chvíli uloží na Google Disk' },
+    sync: { ic: 'cloudUp', label: 'Ukládám…', cls: 'busy', title: 'Probíhá synchronizace s Google Diskem' },
+    ok: { ic: 'cloudOk', label: 'Uloženo na Disku', cls: 'ok', title: '' },
+    conflict: { ic: 'cloudAlert', label: 'Vyřešit rozdíly', cls: 'warn', title: 'Data se změnila na Disku i zde – kliknutím vyberete, kterou verzi ponechat' },
+    error: { ic: 'cloudAlert', label: 'Chyba Disku', cls: 'err', title: '' },
+  };
+  function cloudStatus(i) {
+    const b = $('#cloudBtn');
+    if (b) {
+      const u = CLOUD_UI[i.state] || CLOUD_UI.off;
+      b.hidden = false;
+      b.className = 'side-btn cloud ' + u.cls;
+      b.title = i.state === 'ok' ? 'Uloženo na Google Disku' + (i.email ? ' (' + i.email + ')' : '') + (i.lastSync ? ', ' + fmtDateTime(i.lastSync) : '') + '. Kliknutím načtete změny z jiných zařízení.'
+        : i.state === 'error' ? 'Chyba Google Disku: ' + i.error + ' Kliknutím zkusíte znovu.' : u.title;
+      b.replaceChildren(icon(u.ic), h('span', { class: 'nav-label' }, u.label));
+    }
+    const panel = $('#cloudPanel');
+    if (panel) fillCloudPanel(panel, i);
+    if (i.state === 'error' && i.error !== lastErrToast) { lastErrToast = i.error; toast('Google Disk: ' + i.error, 'error', 9000); }
+    if (i.state === 'ok') lastErrToast = '';
+    if (i.state === 'auth' && (lastState === 'ok' || lastState === 'pending' || lastState === 'sync') && !i.offline) {
+      toast('Přihlášení ke Google Disku vypršelo. Klikněte vlevo dole na „Připojit Disk“ – změny se zatím ukládají v prohlížeči.', 'warn', 9000);
+    }
+    lastState = i.state;
+  }
+
+  /** Volat jen z kliknutí: otevře okno přihlášení Google (s uděleným souhlasem se hned zavře). */
+  function connectDrive() {
+    if (!sync) return;
+    if (!Drive.isReady()) {
+      toast('Přihlášení Google se ještě načítá – zkuste to za chvíli.', 'warn');
+      Drive.ready().catch(e => toast(e.message, 'error', 9000));
+      return;
+    }
+    const wasLinked = sync.linked();
+    sync.connect().then(() => {
+      sessionConnected = true;
+      const i = sync.info();
+      if (i.state === 'ok' && !wasLinked) toast('Google Disk připojen' + (i.email ? ' (' + i.email + ')' : '') + '. Data se ukládají automaticky.', 'ok', 6000);
+    }, e => { if (e.message !== 'přerušeno') toast('Připojení ke Google Disku se nezdařilo: ' + e.message, 'error', 9000); });
+  }
+  function promptConnect() {
+    if ($('#dlg').open) return;
+    const i = sync.info();
+    let chosen = false;
+    openDialog('Google Disk', [
+      h('p', null, 'Data se ukládají na váš Google Disk' + (i.email ? ' (' + i.email + ')' : '') + '. Připojte se, ať pracujete s nejnovější verzí z ostatních zařízení.'),
+      h('p', { class: 'muted' }, 'Bez připojení pracujete s daty uloženými v tomto prohlížeči; změny se na Disk nahrají po připojení.' + (i.pending ? ' Neodeslané změny: ' + i.pending + '.' : '')),
+    ], [
+      { label: 'Připojit Google Disk', primary: true, onclick: () => { chosen = true; connectDrive(); } },
+      { label: 'Pokračovat bez připojení', onclick: () => { chosen = true; sync.workOffline(); } },
+    ]);
+    $('#dlg').addEventListener('close', () => setTimeout(() => { if (!chosen) sync.workOffline(); }, 0), { once: true });
+  }
+  function cloudButtonClick() {
+    if (!sync) return;
+    if (!sync.linked() || !Drive.hasToken()) connectDrive();
+    else sync.run();
+  }
+  function connectBtn(label, cls) { const b = btn(label, connectDrive, cls, null, 'cloud'); b.dataset.gconnect = '1'; return b; }
+
+  function cloudCard() {
+    const cfg = window.ROZPIS_CONFIG || {};
+    if (!sync) {
+      const online = /^https?:$/.test(location.protocol);
+      return card('Google Disk',
+        online ? h('p', { class: 'muted' }, 'Ukládání na Google Disk není zapnuté: v souboru src/config.js chybí Client ID (návod je v README, část „Online verze a Google Disk“).')
+          : h('p', { class: 'muted' }, 'Ukládání na Google Disk (data na všech zařízeních) má online verze aplikace: ',
+            cfg.onlineUrl ? h('a', { href: cfg.onlineUrl, target: '_blank', rel: 'noopener' }, cfg.onlineUrl) : 'viz README', '.'));
+    }
+    const panel = h('div', { id: 'cloudPanel' });
+    fillCloudPanel(panel, sync.info());
+    return card('Google Disk', panel);
+  }
+  function fillCloudPanel(panel, i) {
+    const kids = [];
+    if (!i.linked) {
+      kids.push(
+        h('p', null, 'Nastavení i rozpracované měsíce se mohou ukládat do souboru „' + cfgFileName() + '“ na vašem Google Disku. Pak je máte na každém zařízení, kde aplikaci otevřete a připojíte stejný účet Google.'),
+        h('p', { class: 'muted' }, 'Soubor je soukromý ve vašem Disku. Aplikace vidí jen soubory, které sama vytvořila, a jen po vašem přihlášení.'),
+        h('div', { class: 'row' }, connectBtn('Připojit Google Disk', 'primary')));
+    } else {
+      const text = {
+        ok: 'vše uloženo na Disku', pending: 'změny se ukládají…', sync: 'probíhá synchronizace…',
+        auth: 'nepřipojeno – změny se ukládají jen v tomto prohlížeči, na Disk se nahrají po připojení',
+        conflict: 'data se změnila na Disku i zde – klikněte na „Synchronizovat teď“ a vyberte verzi',
+        error: 'chyba – ' + i.error,
+      }[i.state] || '';
+      kids.push(
+        h('p', null, h('b', null, 'Účet: '), i.email || '–'),
+        h('p', null, h('b', null, 'Stav: '), text + (i.pending && i.state !== 'ok' ? ' (neodeslané: ' + i.pending + ')' : '') + '.',
+          i.lastSync ? h('span', { class: 'muted' }, ' Poslední synchronizace ' + fmtDateTime(i.lastSync) + '.') : null),
+        i.fileLink ? h('p', null, h('a', { href: i.fileLink, target: '_blank', rel: 'noopener' }, 'Otevřít soubor na Google Disku'),
+          h('span', { class: 'muted' }, ' – starší verze: na Disku pravým tlačítkem na soubor → Informace o souboru → Spravovat verze.')) : null,
+        h('div', { class: 'row' },
+          Drive.hasToken() ? btn('Synchronizovat teď', () => sync.run(), 'primary', null, 'cloudUp') : connectBtn('Připojit Google Disk', 'primary'),
+          btn('Odpojit toto zařízení', () => {
+            if (confirm('Odpojit tento prohlížeč od Google Disku? Data zůstanou v prohlížeči i na Disku, jen se přestanou synchronizovat.')) sync.unlink();
+          }, 'ghost', null, 'cloudOff')));
+    }
+    panel.replaceChildren(...kids.filter(Boolean));
+  }
+
+  if (sync) {
+    $('#cloudBtn').addEventListener('click', cloudButtonClick);
+    $('#cloudBtn').dataset.gconnect = '1';
+    // kontrola změn z jiných zařízení: po návratu do okna a každou minutu
+    let lastPoll = 0;
+    const poll = force => {
+      if (!sync.linked() || !Drive.hasToken() || document.visibilityState === 'hidden') return;
+      if (sync.info().state === 'conflict') return;
+      if (!force && Date.now() - lastPoll < 15000) return;
+      lastPoll = Date.now();
+      sync.run();
+    };
+    setInterval(() => poll(true), 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(false); });
+    window.addEventListener('focus', () => poll(false));
+    window.addEventListener('online', () => poll(true));
+    // přihlášení platí hodinu: krátce před vypršením ho obnoví první kliknutí (okno Google se samo zavře)
+    let lastAuto = 0;
+    document.addEventListener('click', e => {
+      if (!sessionConnected || !sync.linked() || sync.offline() || !Drive.isReady() || Drive.signingIn()) return;
+      if (Drive.tokenLeft() > 5 * 60000 || Date.now() - lastAuto < 3 * 60000) return;
+      if (e.target && e.target.closest && e.target.closest('#dlg, [data-gconnect]')) return;
+      lastAuto = Date.now();
+      sync.connect().then(() => {}, () => {});
+    }, true);
   }
 
   // ============================================================ načítání xlsx
@@ -2457,7 +3129,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     const M = state.M, S = state.S;
     const out = h('div', { class: 'view' });
 
-    const ta = h('textarea', { rows: 5, placeholder: 'Sem vložte (Ctrl+V) řádky zkopírované z tabulky služeb, např.:\n1.11.\tne\tDr. Fialová\tDr. Mušinská\n2.11.\tpo\tDr. Řeháčková\tDr. Maráčková' });
+    const ta = h('textarea', { rows: 5, placeholder: 'Sem vložte (Ctrl+V) řádky zkopírované z tabulky služeb, např.:\n1.11.\tne\tDr. Benešová\tDr. Holinská\n2.11.\tpo\tDr. Čermáková\tDr. Navrátilová' });
     const fileIn = h('input', { type: 'file', accept: '.xlsx', style: { display: 'none' }, onchange: e => { const f = e.target.files[0]; if (f) importServicesFile(f); e.target.value = ''; } });
     out.append(h('div', { class: 'cols2' },
       card('Načíst služby',
@@ -2587,7 +3259,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       }
       tbody.append(tr);
     }
-    const halfNote = { lines: 'Dvě zkratky v buňce: nahoře dopoledne, dole odpoledne.', slash: '„Erb/Muš“ = dopoledne Erb, odpoledne Muš.', cols: '' }[S.halfView] || '';
+    const halfNote = { lines: 'Dvě zkratky v buňce: nahoře dopoledne, dole odpoledne.', slash: '„Luk/Hol“ = dopoledne Luk, odpoledne Hol.', cols: '' }[S.halfView] || '';
     out.append(h('section', { class: 'card' },
       h('div', { class: 'print-only print-title' }, 'Služby lékařů ' + S.department),
       h('div', { class: 'print-only print-month' }, C.monthTitle(M.year, M.month)),
@@ -2761,7 +3433,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
 
   function editNote(c, cd) {
     const auto = (C.absenceSummary(c)[cd.day] || []).join(', ');
-    const ta = h('textarea', { rows: 3, value: state.M.notes[cd.day] || '', placeholder: 'např. Frý – Pil, Jeh UZV' });
+    const ta = h('textarea', { rows: 3, value: state.M.notes[cd.day] || '', placeholder: 'např. Frý – Kol, Kov UZV' });
     openDialog('Stáže, dovolená – ' + dayTitle(cd), [
       field('Automaticky z tabulky nepřítomností', h('div', null, auto || h('span', { class: 'muted' }, '(nic)'))),
       field('Vlastní poznámka (připojí se za automatický text)', ta),
@@ -2917,10 +3589,14 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         h('p', { class: 'muted' }, 'Texty v buňkách, které nejsou nepřítomnost (stačí začátek textu, jeden na řádek):'), ignoreTa,
         h('p', { class: 'muted' }, 'Sloupce tabulky, které nejsou zaměstnanci (jméno v záhlaví):'), ignoreColTa)));
 
+    out.append(cloudCard());
+
     // záloha
     const bkIn = h('input', { type: 'file', accept: '.json', style: { display: 'none' }, onchange: e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; } });
     out.append(card('Záloha a přenos na jiný počítač',
-      h('p', { class: 'muted' }, 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor .json (tlačítka zde nebo vlevo dole v postranním panelu; zálohu lze také přetáhnout do okna).'),
+      h('p', { class: 'muted' }, sync && sync.linked()
+        ? 'Data se ukládají v tomto prohlížeči a na Google Disku (viz výše). Soubor .json se hodí jako záloha navíc nebo pro přenos do verze otevřené ze souboru (zálohu lze také přetáhnout do okna).'
+        : 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor .json (tlačítka zde nebo vlevo dole v postranním panelu; zálohu lze také přetáhnout do okna), nebo připojte Google Disk.'),
       h('div', { class: 'row' },
         btn('Stáhnout zálohu (vše)', () => exportBackup(true), 'primary', null, 'download'),
         btn('Stáhnout jen nastavení', () => exportBackup(false), '', null, 'download'),
@@ -2969,10 +3645,10 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       let data;
       try { data = JSON.parse(await file.text()); } catch (e) { throw new Error('soubor ' + file.name + ' není platný JSON'); }
       if (!data || data.app !== 'rozpis' || !data.settings) throw new Error('soubor ' + file.name + ' není záloha aplikace Rozpis');
-      const n = Object.keys(data.months || {}).length;
+      const n = Object.keys(data.months || {}).filter(k => data.months[k]).length;
       if (!confirm('Načíst zálohu ' + file.name + ' z ' + fmtDateTime(data.exported) + '? Přepíše nastavení' + (n ? ' a ' + n + ' ' + plural(n, 'uložený měsíc', 'uložené měsíce', 'uložených měsíců') : '') + ' v tomto prohlížeči.')) return;
       state.S = C.normalizeSettings(data.settings);
-      for (const k in data.months || {}) lsSet(KEY_MONTH + k, data.months[k]);
+      for (const k in data.months || {}) if (data.months[k]) lsSet(KEY_MONTH + k, data.months[k]);
       lsSet(KEY_SETTINGS, state.S);
       state.M = loadMonth(state.M.year, state.M.month);
       render();
@@ -2997,14 +3673,15 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         li('Nepřítomný lékař (dovolená, kurz, …) nedostane nic; nepřítomnost jen dopoledne/odpoledne blokuje jen ten půlden.'),
         li('JIP: každý půlden aspoň ' + state.S.jipMin + ' lékaři, z toho aspoň jeden s kompetencí JIP starší. Pokud to jde, obsadí se všechny pozice JIP.'),
         li('JIP mladší měsíce (vybírá se v záložce Rozpis) je na ' + C.juniorLabel(state.S) + ', kdykoli může, a jinou pozici ani oddělení nedostane.'),
-        li('Přednostní lékaři pozic (Nastavení → Pozice), např. Ei na JIP 1 a Fia na JIP 2.'),
+        li('Přednostní lékaři pozic (Nastavení → Pozice), např. Ad na JIP 1 a Ben na JIP 2.'),
         li('Konz 1 a Konz 2 jsou obsazené vždy. ' + (state.S.positions.filter(p => p.noService).map(p => p.label).join(', ') || 'Žádnou pozici') + ' nesmí mít lékař, který má ten den službu.'),
         li('Ambulance podle týdenního rozpisu (dopoledne/odpoledne). Návrh na ni dá obvyklého lékaře; bez něj zůstane „neobsazeno“ (upozornění, ne chyba). Zrušená ambulance = „zavřeno“.'),
         li('V době ambulance nemůže lékař dělat JIP, Konz ani jinou ambulanci; nikdo nemá dvě pozice ve stejném půldni.'),
         li('Na oddělení nesmí být lékař, který má ten den JIP.'),
         li('O víkendech a svátcích se obsazují jen služby.')),
       h('h3', null, 'Ukládání a záloha'),
-      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač: tlačítko „Uložit zálohu“ vlevo dole stáhne soubor .json, „Načíst zálohu“ ho obnoví (soubor lze také přetáhnout do okna). Tabulky na Google disku aplikace nikdy nemění.')));
+      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač: tlačítko „Uložit zálohu“ vlevo dole stáhne soubor .json, „Načíst zálohu“ ho obnoví (soubor lze také přetáhnout do okna). Tabulky na Google disku aplikace nikdy nemění.'),
+      h('p', null, 'Online verze (' + ((window.ROZPIS_CONFIG || {}).onlineUrl || 'viz README') + ') umí data ukládat na váš Google Disk do souboru „' + cfgFileName() + '“: tlačítko „Google Disk“ vlevo dole. Pak se změny ukládají samy a na jiném zařízení stačí aplikaci otevřít a připojit stejný účet Google. Když stejný měsíc změníte na dvou zařízeních zároveň, aplikace se zeptá, kterou verzi ponechat.')));
   }
 
   // ================================================================= export
@@ -3128,7 +3805,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   // ========================================================= pro testování
   window.RozpisApp = {
     state, render, ctx, buildWorkbook, importServicesText, importServicesFile, propose, setTab, loadFromGoogle,
-    importBackup, openFile, firstRun,
+    importBackup, openFile, firstRun, sync, saveNow,
     loadWorkbookBuffer: async (buf, name) => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(buf);
@@ -3139,7 +3816,16 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   };
 
   render();
-  if (firstRun) welcome();
+  if (sync) {
+    sync.refresh();
+    if (sync.linked() && Drive.hasToken()) sessionConnected = true;
+    Drive.ready().then(() => {
+      if (!sync.linked()) return;
+      if (Drive.hasToken()) sync.run();
+      else promptConnect();
+    }, e => toast('Google Disk: ' + e.message, 'error', 9000));
+  }
+  if (firstRun && !(sync && sync.linked())) welcome();
 })();
 
 </script>
