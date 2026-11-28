@@ -33,7 +33,10 @@ Kdo už zálohu má, obnoví tím nastavení i rozpracované měsíce.
 
 ## Postup každý měsíc
 
-1. **Měsíc** – nahoře šipkami ◀ ▶ vyberte měsíc (výchozí je příští měsíc).
+Vlevo je postranní panel s kroky 1–3 (hotový krok má zelenou fajfku, chyby v rozpisu červené číslo)
+a s tlačítky zálohy. Panel lze zúžit na ikony tlačítkem *Zúžit panel* (na menších obrazovkách je zúžený sám).
+
+1. **Měsíc** – vpravo nahoře šipkami ‹ › vyberte měsíc (výchozí je příští měsíc).
 2. **1 Nepřítomnosti**
    - Na Google disku otevřete tabulku nepřítomností → *Soubor → Stáhnout → Microsoft Excel (.xlsx)*.
    - Stažený soubor přetáhněte do aplikace (nebo klikněte a vyberte ho).
@@ -47,13 +50,13 @@ Kdo už zálohu má, obnoví tím nastavení i rozpracované měsíce.
    - Konflikty se ukážou hned (lékař má dovolenou, službu den předem, chybí mu kompetence…).
    - **Doplnit prázdné služby** navrhne lékaře pro dny, které nikdo nevzal.
 4. **3 Rozpis**
-   - Vlevo nahoře vyberte **JIP mladší měsíce** (lékař, který je tento měsíc pevně na JIP 3).
+   - V liště nad tabulkou vyberte **JIP mladší měsíce** (lékař, který je tento měsíc pevně na JIP 3).
    - **Navrhnout denní provoz** obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech.
    - Kliknutím na buňku ji upravíte. Ručně upravená buňka má modrý roh a nový návrh ji nezmění.
    - Ambulance, která se ten den ruší: klik na buňku → **Zavřeno**. V rozpisu bude „zavřeno“.
    - **Jiná varianta** = jiný návrh podle stejných pravidel.
    - Červené buňky porušují pravidlo. Seznam problémů je nad tabulkou (kliknutím přejdete na den).
-   - Hotový rozpis: **Export do Excelu** nebo **Tisk / PDF**.
+   - Hotový rozpis: **Export do Excelu** nebo **Tisk / PDF** (vpravo nahoře).
 
 Na zkoušku: zvolte listopad 2026, přetáhněte `Nepřítomnost.xlsx` a do Služeb vložte obsah
 souboru `ukazka/sluzby_listopad2026.txt` (služby z listopadového rozpisu).
@@ -180,7 +183,7 @@ Ručně nastavené buňky zůstávají beze změny.
 - Vše se ukládá průběžně a automaticky **do prohlížeče na tomto počítači** (localStorage):
   nastavení, načtené nepřítomnosti, služby, rozpis a ruční úpravy.
 - Jiný počítač nebo jiný prohlížeč data nevidí. Smazání dat prohlížeče je smaže.
-- **Uložit zálohu** (horní lišta) uloží všechno do souboru `.json`.
+- **Uložit zálohu** (vlevo dole v postranním panelu) uloží všechno do souboru `.json`.
   **Načíst zálohu** ho obnoví, i na jiném počítači. Soubor zálohy lze také přetáhnout myší do okna.
 - **Nastavení → Stáhnout jen nastavení** se hodí ke sdílení kompetencí a ambulancí s kolegou.
 - Tabulky na Google disku aplikace nikdy nemění.

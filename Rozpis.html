@@ -1,253 +1,467 @@
 <!doctype html>
 <html lang="cs">
 <head>
-<!-- Rozpis služeb – sestaveno 2026-11-28 17:14 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
+<!-- Rozpis služeb – sestaveno 2026-11-28 17:40 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
      Dlouhý blok na konci souboru je knihovna ExcelJS pro práci se soubory .xlsx. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rozpis služeb</title>
 <style>
-/* Rozpis služeb – vzhled */
+/* Rozpis služeb – vzhled (rozložení aplikace: postranní panel + záhlaví + obsah) */
 :root {
-  --bg: #f3f4f6;
-  --panel: #ffffff;
-  --ink: #1d2330;
-  --muted: #5f6b7d;
-  --line: #d6dae1;
-  --line-strong: #9aa3b2;
-  --accent: #1f5fbf;
-  --accent-soft: #e6eefb;
-  --err: #c0262d;
-  --err-soft: #fde8e8;
-  --warn: #9a5b00;
-  --warn-soft: #fff2d4;
-  --ok: #17703a;
-  --ok-soft: #e3f4e8;
-  --off: #d9d9d9;
-  --abs: #f4c6c6;
-  --abs-half: #f9e0bd;
-  --present: #d9f0df;
-  --radius: 8px;
-  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --surface-2: #f7f8fb;
+  --sidebar: #fbfcfe;
+  --ink: #172033;
+  --ink-2: #344054;
+  --muted: #667085;
+  --faint: #98a2b3;
+  --line: #e4e7ee;
+  --line-strong: #cfd5df;
+  --accent: #3b5bdb;
+  --accent-hover: #3049b8;
+  --accent-ink: #2f4ac0;
+  --accent-soft: #edf1ff;
+  --accent-ring: rgba(59, 91, 219, .2);
+  --err: #d92d20;
+  --err-soft: #fef0ef;
+  --err-line: #f5c2bd;
+  --warn: #b54708;
+  --warn-soft: #fff6e5;
+  --warn-line: #f7d9a4;
+  --ok: #067647;
+  --ok-soft: #e9f8ef;
+  --ok-line: #b5e3c6;
+  --off: #e9edf3;
+  --abs: #fbd3cf;
+  --abs-half: #fde6c0;
+  --present: #d6f2e0;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .05);
+  --shadow: 0 1px 3px rgba(16, 24, 40, .06), 0 1px 2px rgba(16, 24, 40, .03);
+  --shadow-lg: 0 24px 48px -12px rgba(16, 24, 40, .3);
+  --side-w: 236px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
+html { scrollbar-color: #c3c9d4 transparent; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
+.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- horní lišta ---------- */
-.topbar {
+/* ---------- rozložení ---------- */
+.app { display: flex; min-height: 100vh; }
+.content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ---------- postranní panel ---------- */
+.sidebar {
+  position: sticky; top: 0; height: 100vh; width: var(--side-w); flex: none; z-index: 40;
+  display: flex; flex-direction: column; gap: 6px; padding: 16px 12px 12px;
+  background: var(--sidebar); border-right: 1px solid var(--line);
+  overflow-x: hidden; overflow-y: auto; transition: width .18s ease;
+}
+.brand { display: flex; align-items: center; gap: 11px; padding: 2px 6px 10px; white-space: nowrap; }
+.brand-mark {
+  width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(140deg, #5b78f6, #3346c6); box-shadow: 0 6px 14px -4px rgba(59, 91, 219, .55);
+}
+.brand-mark .ico { width: 20px; height: 20px; stroke-width: 2; }
+.brand-text b { display: block; font-size: 15.5px; letter-spacing: -.01em; }
+.brand-text small { display: block; color: var(--muted); font-size: 12px; margin-top: -1px; }
+.nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.nav-group, .side-label {
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint);
+  padding: 14px 10px 6px; white-space: nowrap;
+}
+.nav-item, .side-btn {
+  position: relative; display: flex; align-items: center; gap: 11px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent;
+  color: var(--ink-2); font-weight: 500; text-align: left; white-space: nowrap; cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.nav-item:hover, .side-btn:hover { background: #eef1f6; color: var(--ink); }
+.nav-item.active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.nav-item .ico, .side-btn .ico { width: 20px; height: 20px; }
+.nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.step, .badge {
+  flex: none; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 5px;
+  display: grid; place-items: center; font-size: 11px; font-weight: 700; line-height: 1;
+}
+.step { background: #e8ebf1; color: var(--muted); }
+.nav-item.active .step { background: var(--accent); color: #fff; }
+.step.done, .nav-item.active .step.done { background: var(--ok); color: #fff; }
+.step .ico { width: 12px; height: 12px; stroke-width: 3.2; }
+.badge.bad { background: var(--err); color: #fff; }
+.side-foot { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
+.side-label { padding-top: 10px; }
+.side-btn { font-size: 13.5px; padding: 7px 10px; }
+.side-btn.collapse { color: var(--muted); }
+
+/* zúžený panel (jen ikony) */
+body.nav-mini { --side-w: 68px; }
+body.nav-mini .sidebar { padding-left: 10px; padding-right: 10px; }
+body.nav-mini .brand { padding: 2px 6px 10px; justify-content: center; }
+body.nav-mini .brand-text, body.nav-mini .nav-label, body.nav-mini .side-label { display: none; }
+body.nav-mini .nav-group { font-size: 0; height: 1px; padding: 0; margin: 10px 8px; background: var(--line); }
+body.nav-mini .nav-item, body.nav-mini .side-btn { justify-content: center; padding: 10px; }
+body.nav-mini .step, body.nav-mini .badge {
+  position: absolute; top: 2px; right: 2px; min-width: 15px; height: 15px; font-size: 9px; padding: 0 3px;
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+body.nav-mini .step .ico { width: 9px; height: 9px; }
+body.nav-mini .side-btn.collapse .ico { transform: scaleX(-1); }
+body.nav-forced .side-btn.collapse { display: none; }
+
+/* ---------- záhlaví stránky ---------- */
+.appbar {
   position: sticky; top: 0; z-index: 30;
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  padding: 8px 16px; background: #1d2330; color: #fff;
+  display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap;
+  padding: 14px 28px; background: rgba(255, 255, 255, .88);
+  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--line);
 }
-.brand { font-weight: 700; font-size: 16px; letter-spacing: .2px; }
-.month-nav { display: flex; align-items: center; gap: 6px; }
-.month-nav span { min-width: 140px; text-align: center; font-weight: 600; font-size: 16px; }
+.page-head { min-width: 0; margin-right: auto; }
+.page-head h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.015em; line-height: 1.25; }
+.page-sub { color: var(--muted); font-size: 13px; }
+.month-nav {
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-sm);
+}
 .month-nav button {
-  background: transparent; border: 1px solid #4b566b; color: #fff;
-  border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ink-2); cursor: pointer;
 }
-.month-nav button:hover { background: #2c3546; }
-.tabs { display: flex; gap: 2px; flex-wrap: wrap; }
-.tab {
-  background: transparent; color: #c8d0de; border: 0; border-radius: 6px;
-  padding: 7px 12px; cursor: pointer;
-}
-.tab:hover { color: #fff; background: #2c3546; }
-.tab.active { background: #fff; color: #1d2330; font-weight: 600; }
-.status { margin-left: auto; }
+.month-nav button:hover { background: var(--surface-2); color: var(--accent); }
+#monthLabel { min-width: 132px; text-align: center; font-weight: 650; font-size: 15px; }
 .pill {
-  border: 0; border-radius: 999px; padding: 5px 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px;
+  border: 1px solid transparent; border-radius: 999px; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;
+  transition: filter .12s;
 }
-.pill.good { background: var(--ok-soft); color: var(--ok); }
-.pill.bad { background: var(--err-soft); color: var(--err); }
-.pill.meh { background: var(--warn-soft); color: var(--warn); }
-.pill.neutral { background: #3a4458; color: #d9dfea; cursor: default; font-weight: 500; }
-.backup-bar { display: flex; gap: 6px; }
-.backup-bar button {
-  background: transparent; border: 1px solid #4b566b; color: #fff;
-  border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 13px;
-}
-.backup-bar button:hover { background: #2c3546; }
+.pill:hover { filter: brightness(.97); }
+.page-actions { display: flex; gap: 8px; }
+.page-actions:empty { display: none; }
+.pill .ico { width: 17px; height: 17px; }
+.pill.good { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-line); }
+.pill.bad { background: var(--err-soft); color: var(--err); border-color: var(--err-line); }
+.pill.meh { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line); }
+.pill.neutral { background: var(--surface-2); color: var(--muted); border-color: var(--line); cursor: default; font-weight: 500; }
 
 /* ---------- obsah ---------- */
-main { padding: 16px; }
+main { padding: 22px 28px 40px; }
 .loading { color: var(--muted); }
 .card {
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 14px 16px; margin-bottom: 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow);
 }
-.card > h2 { font-size: 16px; margin: 0 0 10px; }
+.card > h2 { font-size: 15px; font-weight: 650; margin: 0 0 10px; letter-spacing: -.005em; }
 .card > h2 .sub { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
 .muted { color: var(--muted); font-size: 13px; }
 .small { font-size: 12px; }
 p { margin: 6px 0; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.row + .row { margin-top: 8px; }
+.row + .row { margin-top: 10px; }
 .grow { flex: 1 1 320px; min-width: 200px; }
-.w-sm { width: 130px; }
-.w-xs { width: 70px; }
-.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
-.cols2 > .card { margin-bottom: 0; }
+.w-sm { width: 140px; }
+.w-xs { width: 74px; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.cols2 > .card { margin-bottom: 0; min-width: 0; }
+.cols2.fit-right { grid-template-columns: minmax(340px, 1fr) fit-content(760px); }
 .spacer { flex: 1; }
 
-button.btn, .dlg-actions button, .btn {
-  border: 1px solid var(--line-strong); background: #fff; border-radius: 6px;
-  padding: 6px 12px; cursor: pointer; line-height: 1.3;
+/* tlačítka */
+.btn, .dlg-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 34px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--ink-2); font-weight: 500; line-height: 1; white-space: nowrap;
+  cursor: pointer; box-shadow: var(--shadow-sm); transition: background .12s, border-color .12s, color .12s;
 }
-.btn:hover { background: #f1f3f6; }
-.btn.primary, .dlg-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.primary:hover { background: #194f9f; }
-.btn.danger { color: var(--err); border-color: #e3a5a5; }
-.btn.small { padding: 3px 8px; font-size: 12px; }
-.btn:disabled { opacity: .5; cursor: default; }
-input[type=text], input[type=number], select, textarea {
-  border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 8px; background: #fff;
+.btn .ico { width: 17px; height: 17px; margin-left: -3px; }
+.btn:hover, .dlg-actions button:hover { background: var(--surface-2); border-color: #bcc4d1; color: var(--ink); }
+.btn:active, .dlg-actions button:active { transform: translateY(1px); }
+.btn.primary, .dlg-actions button.primary {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
-textarea { width: 100%; resize: vertical; }
-input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-label.check { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.btn.primary:hover, .dlg-actions button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+.btn.soft { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); box-shadow: none; }
+.btn.soft:hover { background: #e0e7ff; border-color: transparent; color: var(--accent-ink); }
+.btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
+.btn.ghost:hover { background: #eef1f6; border-color: transparent; }
+.btn.danger { color: var(--err); border-color: var(--err-line); }
+.btn.danger:hover { background: var(--err-soft); color: var(--err); border-color: var(--err-line); }
+.btn.ghost.danger { border-color: transparent; }
+.btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.btn.icon-only { width: 28px; padding: 0; }
+.btn:disabled { opacity: .5; cursor: default; transform: none; }
 
+/* formulářová pole */
+input[type=text], input[type=number], select {
+  height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background-color: var(--surface); box-shadow: var(--shadow-sm); transition: border-color .12s, box-shadow .12s, background-color .12s;
+}
+select {
+  appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center; background-size: 14px;
+}
+textarea {
+  width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+}
+input::placeholder, textarea::placeholder { color: var(--faint); }
+input:hover, select:hover, textarea:hover { border-color: #bcc4d1; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+button:focus-visible, .dropzone:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+label.check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+
+/* pole uvnitř tabulek: tišší, jako v tabulkovém editoru */
+.grid td input[type=text], .grid td input[type=number], .grid td select {
+  height: 30px; box-shadow: none; border-color: var(--line); background-color: transparent;
+}
+.grid td input[type=text]:hover, .grid td input[type=number]:hover, .grid td select:hover { border-color: var(--line-strong); background-color: var(--surface); }
+.grid td input:focus, .grid td select:focus { border-color: var(--accent); background-color: var(--surface); box-shadow: 0 0 0 3px var(--accent-ring); }
+
+/* nahrání souboru */
 .dropzone {
-  border: 2px dashed var(--line-strong); border-radius: var(--radius); padding: 18px;
-  text-align: center; cursor: pointer; background: #fafbfc;
+  border: 2px dashed var(--line-strong); border-radius: var(--radius); padding: 26px 18px;
+  text-align: center; cursor: pointer; background: var(--surface-2); transition: border-color .15s, background .15s;
 }
 .dropzone:hover, .dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
-.srcinfo { margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: var(--ok-soft); }
-.srcinfo.none { background: var(--warn-soft); }
+.drop-ico {
+  display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 10px;
+  border-radius: 12px; background: var(--accent-soft); color: var(--accent);
+}
+.dropzone:hover .drop-ico, .dropzone.over .drop-ico { background: var(--surface); }
+.drop-ico .ico { width: 22px; height: 22px; }
+.dropzone .muted { margin-top: 4px; }
+.srcinfo { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--ok-soft); border: 1px solid var(--ok-line); }
+.srcinfo.none { background: var(--warn-soft); border-color: var(--warn-line); }
 .note-warn { color: var(--warn); }
-.callout { padding: 8px 10px; border-radius: 6px; background: var(--warn-soft); margin: 8px 0; }
-.callout.info { background: var(--accent-soft); }
+.callout { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid var(--warn-line); margin: 10px 0; }
+.callout.info { background: var(--accent-soft); border-color: #d3dcfb; }
+.banner {
+  display: flex; align-items: center; gap: 10px; padding: 11px 16px; margin-bottom: 16px;
+  border: 1px solid; border-radius: var(--radius); font-weight: 500;
+}
+.banner .ico { width: 19px; height: 19px; }
+.banner.ok { background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok); }
+.banner.warn { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn); }
+.chip {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.chip.good { background: var(--ok-soft); color: var(--ok); }
+.chip.bad { background: var(--err-soft); color: var(--err); }
+.chip.meh { background: var(--warn-soft); color: var(--warn); }
 
 /* ---------- tabulky ---------- */
-.scroll { overflow: auto; max-width: 100%; }
-table.grid { border-collapse: collapse; background: #fff; }
-table.grid th, table.grid td { border: 1px solid var(--line); padding: 3px 6px; }
-table.grid thead th {
-  position: sticky; top: 0; z-index: 2; background: #eef0f3; font-weight: 600; white-space: nowrap;
+.scroll {
+  overflow: auto; width: fit-content; max-width: 100%; max-height: calc(100vh - 150px);
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
 }
-table.grid tr.off > * { background: var(--off); font-weight: 700; }
-table.grid tbody tr:hover > td { filter: brightness(.97); }
-.sticky-col { position: sticky; left: 0; z-index: 1; background: #fff; }
+table.grid { border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.scroll > table.grid { border: 0; border-radius: 0; overflow: visible; }
+table.grid th, table.grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 8px; }
+table.grid tr > :last-child { border-right: 0; }
+table.grid tbody tr:last-child > * { border-bottom: 0; }
+table.grid thead th {
+  position: sticky; top: 0; z-index: 2; background: #f5f7fa; color: var(--ink-2);
+  font-size: 12.5px; font-weight: 600; white-space: nowrap; border-bottom-color: var(--line-strong);
+}
+table.grid tr.off > * { background: var(--off); font-weight: 650; color: #2b3445; }
+table.grid tbody tr:hover > td { filter: brightness(.975); }
+.sticky-col { position: sticky; left: 0; z-index: 1; background: var(--surface); }
 thead .sticky-col { z-index: 3; }
 
 /* nepřítomnosti */
-.abs-grid td { width: 38px; min-width: 38px; height: 24px; text-align: center; font-size: 11px; cursor: pointer; padding: 1px 2px; }
-.abs-grid td.abs-D { background: var(--abs); }
-.abs-grid td.abs-AM, .abs-grid td.abs-PM { background: var(--abs-half); }
+.abs-grid td { width: 38px; min-width: 38px; height: 26px; text-align: center; font-size: 11px; cursor: pointer; padding: 1px 2px; }
+.abs-grid td.abs-D { background: var(--abs); color: #8f1d14; }
+.abs-grid td.abs-AM, .abs-grid td.abs-PM { background: var(--abs-half); color: #7a3e04; }
 .abs-grid td.present { background: var(--present); color: var(--ok); }
 .abs-grid td.manual { outline: 2px dashed var(--accent); outline-offset: -3px; }
 .abs-grid th { font-size: 12px; }
-.abs-grid tbody th { text-align: left; white-space: nowrap; }
-.legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
-.legend i { display: inline-block; width: 14px; height: 14px; vertical-align: -3px; margin-right: 4px; border: 1px solid var(--line); }
+.abs-grid tbody th { text-align: left; white-space: nowrap; font-weight: 600; }
+.legend { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+.legend > span { display: inline-flex; align-items: center; }
+.legend i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border: 1px solid var(--line-strong); border-radius: 4px; }
+.legend i.lg-locked { background: linear-gradient(225deg, var(--accent) 5px, var(--surface) 5px); }
+.legend i.lg-err { background: var(--err-soft); border: 2px solid var(--err); }
+.legend i.lg-warn { background: var(--warn-soft); border-color: var(--warn-line); }
+.legend i.lg-off { background: var(--off); }
 
 /* služby */
 .svc-grid td, .svc-grid th { white-space: nowrap; }
 .svc-grid select { width: 230px; }
-.svc-grid select.empty { border-color: var(--err); background: var(--err-soft); }
+.svc-grid select.empty { border-color: var(--err-line); background-color: var(--err-soft); }
 .svc-grid td.msgs { white-space: normal; font-size: 12px; min-width: 260px; }
 .msg-err { color: var(--err); }
 .msg-warn { color: var(--warn); }
 
 /* rozpis */
 .roster { font-size: 13px; }
-.roster td { text-align: center; white-space: nowrap; cursor: pointer; min-width: 52px; position: relative; }
+.roster td { text-align: center; white-space: nowrap; cursor: pointer; min-width: 50px; position: relative; padding: 4px 6px; }
+.roster td.c-DATE { font-weight: 600; font-variant-numeric: tabular-nums; }
 .roster td.c-DATE, .roster td.c-DOW { cursor: default; }
+.roster td.c-DOW { color: var(--muted); }
+.roster tr.off td.c-DOW { color: inherit; }
 .roster td.c-SVC { min-width: 100px; }
 .roster td.c-ODD { white-space: normal; min-width: 130px; max-width: 220px; font-size: 12px; }
-.roster td.c-NOTE { text-align: left; white-space: normal; min-width: 260px; max-width: 420px; font-size: 12px; }
-.roster thead th { white-space: normal; min-width: 52px; }
-.roster td.na { background: #f2f2f2; cursor: default; }
+.roster td.c-NOTE { text-align: left; white-space: normal; min-width: 220px; max-width: 420px; font-size: 12px; color: var(--ink-2); }
+.roster thead th { white-space: normal; min-width: 50px; padding: 7px 6px; }
+.roster td.na { background: #fafbfc; cursor: default; }
 .roster tr.off td.na { background: var(--off); }
+.roster td:not(.na):not(.c-DATE):not(.c-DOW):hover { box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); }
 .roster td.err { background: var(--err-soft); box-shadow: inset 0 0 0 2px var(--err); }
 .roster td.warn { background: var(--warn-soft); }
 .roster td.halves { padding: 0; line-height: 1.15; }
-.roster td.halves > div { padding: 1px 6px; }
+.roster td.halves > div { padding: 2px 6px; }
 .roster td.halves > div + div { border-top: 1px dashed var(--line-strong); }
 .roster td.closed, .roster td.vacant { color: var(--muted); font-style: italic; font-size: 11px; }
-.toolbar .junior { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
-.toolbar .junior select { font-weight: 400; }
 .roster td.locked::after {
   content: ""; position: absolute; top: 0; right: 0;
-  border-style: solid; border-width: 0 8px 8px 0; border-color: transparent var(--accent) transparent transparent;
+  border-style: solid; border-width: 0 9px 9px 0; border-color: transparent var(--accent) transparent transparent;
 }
 .roster tr.flash > td { animation: flash 1.6s ease; }
 @keyframes flash { 0%, 60% { background: #fff1a8; } }
-.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
-.toolbar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
-.problems-box summary { cursor: pointer; font-weight: 600; }
-.problems { list-style: none; padding: 0; margin: 8px 0 0; max-height: 260px; overflow: auto; }
-.problems li { padding: 3px 6px; border-radius: 4px; cursor: pointer; }
-.problems li:hover { background: #f1f3f6; }
-.problems li.error::before { content: "● "; color: var(--err); }
-.problems li.warn::before { content: "● "; color: var(--warn); }
+
+.toolbar {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.toolbar .junior { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; font-size: 13px; padding-left: 4px; }
+.toolbar .junior select { font-weight: 400; }
+.toolbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+
+.problems-box { padding: 0; overflow: hidden; }
+.problems-box summary {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px;
+  cursor: pointer; font-weight: 600; list-style: none; user-select: none;
+}
+.problems-box summary::-webkit-details-marker { display: none; }
+.problems-box summary::after {
+  content: ""; width: 7px; height: 7px; margin: 0 4px 3px 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg); transition: transform .15s;
+}
+.problems-box[open] summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
+.problems-box summary:hover { background: var(--surface-2); }
+.problems-box summary > .ico { color: var(--warn); }
+.problems-box.has-err summary > .ico { color: var(--err); }
+.problems-box .hint { font-weight: 400; }
+.problems { list-style: none; padding: 6px 8px 8px; margin: 0; max-height: 260px; overflow: auto; border-top: 1px solid var(--line); }
+.problems li { padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.problems li:hover { background: var(--surface-2); }
+.problems li::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 9px 1px 0; }
+.problems li.error::before { background: var(--err); }
+.problems li.warn::before { background: #f59e0b; }
 .problems .days { color: var(--muted); }
 .print-only { display: none; }
 
 /* přehled + nastavení */
-.stats td { text-align: center; }
+.stats td { text-align: center; font-variant-numeric: tabular-nums; }
+.stats td:first-child { white-space: nowrap; }
+.stats thead th { white-space: normal; min-width: 64px; vertical-align: bottom; }
 .stats td:first-child { text-align: left; }
 .emp-grid td, .emp-grid th { white-space: nowrap; font-size: 13px; }
+.emp-grid td { padding: 3px 5px; }
 .emp-grid input[type=text] { width: 100%; min-width: 60px; }
 .emp-grid td.c-surname input { min-width: 110px; }
 .emp-grid td.c-abbr input { width: 56px; min-width: 56px; }
 .emp-grid td.c-title input { width: 52px; min-width: 52px; }
 .emp-grid td.c-alias input { min-width: 120px; }
 .emp-grid td.chk { text-align: center; }
-.emp-grid th.comp { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; padding: 6px 3px; font-weight: 600; }
+.emp-grid th.comp { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; padding: 8px 4px; font-weight: 600; }
 .emp-grid th.comp.clinic { color: var(--accent); }
-.emp-grid tr.inactive td { opacity: .55; }
-.wd { display: inline-flex; gap: 2px; }
-.wd label { display: inline-flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--muted); }
+.emp-grid tr.inactive td { opacity: .5; }
+.wd { display: inline-flex; gap: 3px; }
+.wd label { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10px; color: var(--muted); }
+.wd input[type=checkbox] { width: 14px; height: 14px; }
 .pos-grid th { white-space: normal !important; }
 .pos-grid input[type=text] { width: 90px; }
-.pos-grid select { max-width: 170px; }
-.form-grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; }
-.form-grid input[type=number] { width: 80px; }
-.help h3 { margin: 16px 0 6px; font-size: 15px; }
-.help li { margin: 3px 0; }
-.help code { background: #eef0f3; padding: 0 4px; border-radius: 3px; }
+.pos-grid select { max-width: 180px; }
+.field { display: grid; gap: 5px; align-content: start; }
+.field > span { font-weight: 600; font-size: 13px; color: var(--ink-2); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-items: end; }
+.form-grid .wide { grid-column: 1 / -1; }
+.form-grid input[type=text], .form-grid input[type=number], .form-grid select { width: 100%; min-width: 0; }
+.help { max-width: 920px; }
+.help h3 { margin: 20px 0 6px; font-size: 15px; }
+.help li { margin: 5px 0; line-height: 1.55; }
+.help code { background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; }
 
 /* ---------- dialog ---------- */
-dialog { border: 0; border-radius: 10px; padding: 0; box-shadow: 0 10px 40px rgba(0, 0, 0, .3); max-width: min(560px, 94vw); }
-dialog::backdrop { background: rgba(20, 25, 35, .45); }
-.dlg { padding: 16px 18px; }
-.dlg h3 { margin: 0 0 12px; font-size: 16px; }
-.dlg-body { display: grid; gap: 10px; max-height: 65vh; overflow: auto; }
+dialog {
+  border: 0; border-radius: 16px; padding: 0; color: var(--ink);
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(16, 24, 40, .06);
+  max-width: min(580px, 94vw); min-width: min(400px, 94vw);
+}
+dialog[open] { animation: dlg-in .16s ease-out; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px); }
+.dlg { padding: 20px 22px 16px; }
+.dlg h3 { margin: 0 0 14px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.dlg-body { display: grid; gap: 12px; max-height: 65vh; overflow: auto; padding: 2px; }
 .dlg-body select { width: 100%; }
-.dlg-body .field { display: grid; gap: 4px; }
-.dlg-body .field > span { font-weight: 600; font-size: 13px; }
-.dlg-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
-.checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; }
-.checklist label { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; }
+.dlg-actions {
+  display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
+  margin: 18px -22px 0; padding: 14px 22px 0; border-top: 1px solid var(--line);
+}
+.checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 12px; }
+.checklist label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.checklist label input { margin-top: 2px; }
 .checklist .why { color: var(--muted); font-size: 12px; }
 .msglist { margin: 0; padding-left: 18px; max-height: 50vh; overflow: auto; }
+.msglist li { margin: 3px 0; }
 
 /* ---------- oznámení ---------- */
-.toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 50; }
+.toasts { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; z-index: 50; justify-items: end; }
 .toast {
-  background: #1d2330; color: #fff; padding: 10px 14px; border-radius: 8px; max-width: 420px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .25); font-size: 13px;
+  display: flex; align-items: flex-start; gap: 10px; max-width: 420px; padding: 11px 16px 11px 13px;
+  background: #1c2333; color: #fff; border-radius: 12px; font-size: 13px; line-height: 1.4;
+  box-shadow: var(--shadow-lg); animation: toast-in .22s ease-out; transition: opacity .25s, transform .25s;
 }
-.toast.ok { background: var(--ok); }
-.toast.warn { background: #8a5200; }
-.toast.error { background: var(--err); }
+.toast .ico { width: 18px; height: 18px; color: #93a4ff; }
+.toast.ok .ico { color: #4ade80; }
+.toast.warn .ico { color: #fbbf24; }
+.toast.error { background: #b42318; }
+.toast.error .ico { color: #fff; }
+.toast.out { opacity: 0; transform: translateY(6px); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------- menší obrazovky ---------- */
+@media (max-width: 900px) {
+  .appbar { padding: 12px 16px; }
+  main { padding: 16px; }
+  .page-head { flex-basis: 100%; }
+  .cols2, .cols2.fit-right { grid-template-columns: 1fr; }
+  .problems-box .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 
 /* ---------- tisk ---------- */
 @media print {
   body { background: #fff; font-size: 10pt; }
-  .no-print, .toolbar, .problems-box, .topbar { display: none !important; }
+  .app, .content { display: block; min-height: 0; }
+  .no-print, .toolbar, .problems-box, .appbar, .sidebar, .banner, .legend { display: none !important; }
   main { padding: 0; }
-  .card { border: 0; padding: 0; margin: 0; }
-  .scroll { overflow: visible; }
+  .card { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  .scroll { overflow: visible; max-height: none; width: auto; border: 0; border-radius: 0; }
+  table.grid { border-collapse: collapse; border: 0; border-radius: 0; overflow: visible; }
   .print-only { display: block; }
   .print-title { text-align: center; font-weight: 700; font-size: 14pt; margin-bottom: 2mm; }
   .print-month { display: block; font-weight: 600; font-size: 11pt; margin-bottom: 3mm; text-align: center; }
   table.roster { width: 100%; font-size: 8.5pt; }
-  .roster th, .roster td { border: 1px solid #000 !important; padding: 0.5pt 3pt; min-width: 0 !important; line-height: 1.15; }
+  .roster th, .roster td { border: 1px solid #000 !important; padding: 0.5pt 3pt; min-width: 0 !important; line-height: 1.15; color: #000; }
   .roster td.c-ODD { white-space: nowrap; max-width: none; font-size: 7.5pt; }
-  .roster thead th { position: static; background: #fff; }
+  body { line-height: normal; }
+  table.grid.roster thead th { position: static; background: #fff; padding: 0.5pt 3pt; font-size: inherit; color: #000; }
+  .roster td.c-DOW, .roster td.c-NOTE { color: #000; }
+  table.grid tbody tr:hover > td { filter: none; }
   .roster td.err, .roster td.warn { background: inherit !important; box-shadow: none !important; }
   .roster tr.off > * { background: #d9d9d9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .roster td.na { background: transparent !important; }
@@ -265,21 +479,37 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
 <style id="page-style">@page { size: A4 landscape; margin: 8mm; }</style>
 </head>
 <body>
-<header class="topbar no-print">
-  <div class="brand">Rozpis služeb a provozu</div>
-  <div class="month-nav">
-    <button id="prevMonth" type="button" title="Předchozí měsíc">◀</button>
-    <span id="monthLabel"></span>
-    <button id="nextMonth" type="button" title="Další měsíc">▶</button>
+<div class="app">
+  <aside class="sidebar no-print">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text"><b>Rozpis</b><small>služby a provoz</small></span>
+    </div>
+    <nav id="tabs" class="nav" aria-label="Sekce"></nav>
+    <div class="side-foot">
+      <div class="side-label">Záloha dat</div>
+      <button id="saveBackup" type="button" class="side-btn" title="Stáhnout zálohu všech dat (nastavení i měsíců) do souboru .json"></button>
+      <button id="loadBackup" type="button" class="side-btn" title="Načíst zálohu ze souboru .json (soubor lze také přetáhnout do okna)"></button>
+      <button id="navToggle" type="button" class="side-btn collapse" title="Zúžit / rozšířit postranní panel"></button>
+    </div>
+  </aside>
+  <div class="content">
+    <header class="appbar no-print">
+      <div class="page-head">
+        <h1 id="pageTitle"></h1>
+        <div id="pageSub" class="page-sub"></div>
+      </div>
+      <div class="month-nav" role="group" aria-label="Měsíc">
+        <button id="prevMonth" type="button" title="Předchozí měsíc"></button>
+        <span id="monthLabel"></span>
+        <button id="nextMonth" type="button" title="Další měsíc"></button>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="pageActions" class="page-actions"></div>
+    </header>
+    <main id="main"><p class="loading">Načítám…</p></main>
   </div>
-  <nav id="tabs" class="tabs"></nav>
-  <div id="status" class="status"></div>
-  <div class="backup-bar">
-    <button id="saveBackup" type="button" title="Stáhnout zálohu všech dat (nastavení i měsíců) do souboru .json">Uložit zálohu</button>
-    <button id="loadBackup" type="button" title="Načíst zálohu ze souboru .json (soubor lze také přetáhnout do okna)">Načíst zálohu</button>
-  </div>
-</header>
-<main id="main"><p class="loading">Načítám…</p></main>
+</div>
 <dialog id="dlg"></dialog>
 <div id="toasts" class="toasts no-print"></div>
 <script>/* defaults.js */
@@ -1658,6 +1888,7 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
     M: null,
     wb: null, wbName: '', wbSheets: [],
     oddShowAll: false,
+    navMini: !!uiSaved.navMini,
   };
   state.M = loadMonth(uiSaved.y || defMonth.y, uiSaved.m || defMonth.m);
 
@@ -1679,7 +1910,7 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
     clearTimeout(saveTimer);
     lsSet(KEY_SETTINGS, state.S);
     lsSet(KEY_MONTH + C.monthKey(state.M.year, state.M.month), state.M);
-    lsSet(KEY_UI, { y: state.M.year, m: state.M.month, tab: state.tab });
+    lsSet(KEY_UI, { y: state.M.year, m: state.M.month, tab: state.tab, navMini: state.navMini });
   }
   window.addEventListener('beforeunload', saveNow);
   window.addEventListener('pagehide', saveNow);
@@ -1712,7 +1943,45 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
   function card(title, ...kids) { return h('section', { class: 'card' }, title ? h('h2', null, title) : null, kids); }
-  function btn(label, onclick, cls, title) { return h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick, title }, label); }
+  function btn(label, onclick, cls, title, ic) { return h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick, title }, ic ? icon(ic) : null, label); }
+
+  // ikony (vlastní jednoduché obrysy 24×24, kreslí se barvou textu)
+  const ICONS = {
+    abs: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M9.8 13.2l4.4 4.4M14.2 13.2l-4.4 4.4"/>',
+    svc: '<path d="M20 14.6A8.2 8.2 0 0 1 9.4 4 8.2 8.2 0 1 0 20 14.6z"/>',
+    roster: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M3 14.5h18M9 4v16M15 4v16"/>',
+    stats: '<path d="M4 20h16M7 16.5v-5M12 16.5V6.5M17 16.5v-8"/>',
+    settings: '<path d="M4 6h8.5M17.5 6H20M4 12h2.5M11.5 12H20M4 18h10.5M19.5 18h.5"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.2 1-1.2 1.8v.5M12 17.2v.1"/>',
+    download: '<path d="M12 4v11M7.5 10.5l4.5 4.5 4.5-4.5M5 20h14"/>',
+    upload: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14"/>',
+    left: '<path d="M14.5 6l-6 6 6 6"/>',
+    right: '<path d="M9.5 6l6 6-6 6"/>',
+    panel: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M15.5 10l-2 2 2 2"/>',
+    sparkles: '<path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6-4.6-1.7 4.6-1.7z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+    shuffle: '<path d="M3 7h3.2c2 0 3.2.9 4.2 2.7l2.6 4.6c1 1.8 2.2 2.7 4.2 2.7H21M3 17h3.2c1.4 0 2.4-.4 3.2-1.3M14.6 8.3c.8-.9 1.8-1.3 3.2-1.3H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+    eraser: '<path d="M7.5 20.5H20M5.4 14.6l8.9-8.9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11.6 18.4l-2 2H8.2l-2.8-2.8a2 2 0 0 1 0-3zM9.4 10.6l5 5"/>',
+    trash: '<path d="M4 7h16M10 11v5.5M14 11v5.5M6 7l.9 12.1A2 2 0 0 0 8.9 21h6.2a2 2 0 0 0 2-1.9L18 7M9 7V4.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.5.7 1.5 1.5V7"/>',
+    sheet: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 16.2h7M12 11v7.5"/>',
+    printer: '<path d="M7 9V3.5h10V9M7 17.5H5a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1.2"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8 5.4-5.5"/>',
+    alert: '<path d="M10.3 4.3L2.7 17.5a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0zM12 9.5v4.5M12 17.2v.1"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.1"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11.5v6M9.2 14.7L12 17.5l2.8-2.8"/>',
+    link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+    clipboard: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3.8c0-.4.4-.8.8-.8h4.4c.4 0 .8.4.8.8v.7M9 11h6M9 15h4"/>',
+    wand: '<path d="M4 20L15.5 8.5M13.5 6.5l2-2 4 4-2 2M8 3v3M6.5 4.5h3M19 14v3M17.5 15.5h3"/>',
+  };
+  function icon(name) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('class', 'ico');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = ICONS[name] || '';
+    return s;
+  }
   function selectEl(options, value, onchange, placeholder) {
     const s = h('select', { onchange: e => onchange(e.target.value) });
     if (placeholder != null) s.append(h('option', { value: '' }, placeholder));
@@ -1733,9 +2002,13 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
   function dayTitle(cd) { return cd.dowName + ' ' + cd.day + '. ' + state.M.month + '.'; }
 
   function toast(msg, kind, ms) {
-    const t = h('div', { class: 'toast ' + (kind || '') }, msg);
+    const t = h('div', { class: 'toast ' + (kind || ''), role: 'status' },
+      icon(kind === 'error' || kind === 'warn' ? 'alert' : kind === 'ok' ? 'ok' : 'info'), h('span', null, msg));
     $('#toasts').append(t);
-    setTimeout(() => t.remove(), ms || (kind === 'error' ? 7000 : 3500));
+    // nejvýš 4 najednou – starší zmizí
+    const all = $('#toasts').children;
+    while (all.length > 4) all[0].remove();
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, ms || (kind === 'error' ? 7000 : 3500));
   }
 
   function downloadBlob(blob, name) {
@@ -1762,34 +2035,83 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
   function field(label, control) { return h('label', { class: 'field' }, h('span', null, label), control); }
 
   // ===================================================================== render
+  // step = krok měsíčního postupu (1–3); sub = podtitul v záhlaví stránky
   const TABS = [
-    { id: 'abs', label: '1 Nepřítomnosti' },
-    { id: 'svc', label: '2 Služby' },
-    { id: 'roster', label: '3 Rozpis' },
-    { id: 'stats', label: 'Přehled' },
-    { id: 'settings', label: 'Nastavení' },
-    { id: 'help', label: 'Nápověda' },
+    { id: 'abs', label: 'Nepřítomnosti', step: 1, icon: 'abs', sub: 'Dovolené, stáže a další absence z tabulky nepřítomností' },
+    { id: 'svc', label: 'Služby', step: 2, icon: 'svc', sub: 'Služba starší a mladší na každý den měsíce' },
+    { id: 'roster', label: 'Rozpis', step: 3, icon: 'roster', sub: 'Denní provoz – Konz, JIP, ambulance a oddělení' },
+    { id: 'stats', label: 'Přehled', icon: 'stats', sub: 'Kolik služeb a pozic má který lékař' },
+    { id: 'settings', label: 'Nastavení', icon: 'settings', sub: 'Pozice, zaměstnanci, kompetence, ambulance a záloha' },
+    { id: 'help', label: 'Nápověda', icon: 'help', sub: 'Postup a pravidla, která aplikace hlídá' },
   ];
 
   function setTab(id) { state.tab = id; save(); render(); window.scrollTo(0, 0); }
 
+  let renderedTab = null;
   function render() {
     const c = ctx();
     const problems = C.checkMonth(c);
-    $('#monthLabel').textContent = C.monthTitle(state.M.year, state.M.month);
-    $('#tabs').replaceChildren(...TABS.map(t => h('button', { type: 'button', class: 'tab' + (state.tab === t.id ? ' active' : ''), onclick: () => setTab(t.id) }, t.label)));
+    const M = state.M;
     const nErr = problems.filter(p => p.sev === 'error').length, nWarn = problems.length - nErr;
-    const started = Object.values(state.M.services).some(s => s && (s.ST || s.ML)) || Object.keys(state.M.assign || {}).length > 0;
+    const started = Object.values(M.services).some(s => s && (s.ST || s.ML)) || Object.keys(M.assign || {}).length > 0;
+    const svcDone = c.cal.every(cd => M.services[cd.day] && M.services[cd.day].ST && M.services[cd.day].ML);
+    const stepDone = { abs: !!M.sheet, svc: svcDone, roster: Object.keys(M.assign || {}).length > 0 && !nErr };
+    const tab = TABS.find(t => t.id === state.tab) || TABS[0];
+
+    $('#monthLabel').textContent = C.monthTitle(M.year, M.month);
+    $('#pageTitle').textContent = tab.label;
+    $('#pageSub').textContent = tab.sub;
+    document.title = tab.label + ' · ' + C.monthTitle(M.year, M.month) + ' – Rozpis služeb';
+    const nav = [h('div', { class: 'nav-group' }, 'Postup měsíce')];
+    for (const t of TABS) {
+      if (t.id === 'stats') nav.push(h('div', { class: 'nav-group' }, 'Další'));
+      nav.push(h('button', {
+        type: 'button', class: 'nav-item' + (state.tab === t.id ? ' active' : ''), title: t.label,
+        'aria-current': state.tab === t.id ? 'page' : null, onclick: () => setTab(t.id),
+      }, icon(t.icon), h('span', { class: 'nav-label' }, t.label),
+      t.id === 'roster' && nErr ? h('span', { class: 'badge bad', title: nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb') }, String(nErr))
+        : t.step ? h('span', { class: 'step' + (stepDone[t.id] ? ' done' : ''), title: stepDone[t.id] ? 'Hotovo' : 'Krok ' + t.step }, stepDone[t.id] ? icon('check') : String(t.step))
+          : null));
+    }
+    $('#tabs').replaceChildren(...nav);
+    // akce stránky v záhlaví (výstupy rozpisu)
+    $('#pageActions').replaceChildren(...(state.tab === 'roster' ? [
+      btn('Export do Excelu', exportXlsx, 'soft', 'Stáhnout rozpis jako soubor .xlsx', 'sheet'),
+      btn('Tisk / PDF', printRoster, '', 'Vytisknout rozpis nebo ho uložit jako PDF', 'printer'),
+    ] : []));
     $('#status').replaceChildren(started ? h('button', {
       type: 'button', class: 'pill ' + (nErr ? 'bad' : nWarn ? 'meh' : 'good'), title: 'Kontrola pravidel – zobrazit v rozpisu',
       onclick: () => setTab('roster'),
-    }, nErr ? nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb') : '✔ bez chyb', nWarn ? ' · ' + nWarn + ' upozornění' : '')
-      : h('span', { class: 'pill neutral', title: 'Zadejte služby (záložka 2) a navrhněte rozpis (záložka 3)' }, 'rozpis zatím prázdný'));
+    }, icon(nErr || nWarn ? 'alert' : 'ok'), nErr ? nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb') : 'bez chyb', nWarn ? ' · ' + nWarn + ' upozornění' : '')
+      : h('span', { class: 'pill neutral', title: 'Zadejte služby (krok 2) a navrhněte rozpis (krok 3)' }, icon('info'), 'rozpis zatím prázdný'));
+
     const views = { abs: viewAbsences, svc: viewServices, roster: viewRoster, stats: viewStats, settings: viewSettings, help: viewHelp };
+    const main = $('#main');
+    // tabulky se posouvají uvnitř svého rámečku – po překreslení vrátit pozici
+    const keep = renderedTab === state.tab ? Array.from(main.querySelectorAll('.scroll'), s => [s.scrollTop, s.scrollLeft]) : [];
     const y = window.scrollY;
-    $('#main').replaceChildren((views[state.tab] || viewAbsences)(c, problems));
+    main.replaceChildren((views[state.tab] || viewAbsences)(c, problems));
+    main.querySelectorAll('.scroll').forEach((s, i) => { if (keep[i]) { s.scrollTop = keep[i][0]; s.scrollLeft = keep[i][1]; } });
     window.scrollTo(0, y);
+    renderedTab = state.tab;
   }
+
+  // postranní panel: ikony + zúžení (pamatuje se v prohlížeči)
+  // na úzké obrazovce (pod 1100 px) je panel zúžený vždy
+  const narrow = window.matchMedia ? window.matchMedia('(max-width: 1100px)') : { matches: false };
+  function applyNav() {
+    document.body.classList.toggle('nav-mini', !!state.navMini || narrow.matches);
+    document.body.classList.toggle('nav-forced', narrow.matches);
+  }
+  if (narrow.addEventListener) narrow.addEventListener('change', applyNav);
+  $('.brand-mark').append(icon('roster'));
+  $('#saveBackup').append(icon('download'), h('span', { class: 'nav-label' }, 'Uložit zálohu'));
+  $('#loadBackup').append(icon('upload'), h('span', { class: 'nav-label' }, 'Načíst zálohu'));
+  $('#navToggle').append(icon('panel'), h('span', { class: 'nav-label' }, 'Zúžit panel'));
+  $('#navToggle').addEventListener('click', () => { state.navMini = !state.navMini; applyNav(); save(); });
+  $('#prevMonth').append(icon('left'));
+  $('#nextMonth').append(icon('right'));
+  applyNav();
 
   function changeMonth(delta) {
     saveNow();
@@ -1830,7 +2152,7 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
     openDialog('Vítejte v aplikaci Rozpis', [
       h('p', null, 'V tomto prohlížeči zatím nejsou žádná data.'),
       h('p', null, 'Máte zálohu (soubor .json z tlačítka „Uložit zálohu“)? Načtěte ji. Obnoví nastavení (zaměstnance, kompetence, ambulance) i rozpracované měsíce.'),
-      h('p', { class: 'muted' }, 'Bez zálohy začnete s ukázkovým nastavením a upravíte ho v záložce Nastavení. Zálohu lze načíst kdykoli tlačítkem „Načíst zálohu“ nahoře nebo přetažením souboru .json do okna.'),
+      h('p', { class: 'muted' }, 'Bez zálohy začnete s ukázkovým nastavením a upravíte ho v záložce Nastavení. Zálohu lze načíst kdykoli tlačítkem „Načíst zálohu“ vlevo dole nebo přetažením souboru .json do okna.'),
     ], [
       { label: 'Načíst zálohu ze souboru…', primary: true, onclick: pickBackup },
       { label: 'Začít s ukázkovým nastavením' },
@@ -1964,6 +2286,7 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
       onchange: e => { const f = e.target.files[0]; if (f) loadWorkbookFile(f); e.target.value = ''; },
     });
     const drop = h('div', { class: 'dropzone', onclick: () => fileIn.click(), title: 'Vybrat soubor' },
+      h('span', { class: 'drop-ico' }, icon('upload')),
       h('strong', null, 'Přetáhněte sem soubor .xlsx'), ' nebo klikněte a vyberte ho',
       h('div', { class: 'muted' }, 'Tabulka nepřítomností stažená z Google disku: Soubor → Stáhnout → Microsoft Excel (.xlsx)'));
     ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -2141,8 +2464,8 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
         h('p', { class: 'muted' }, 'V tabulce služeb označte řádky (den, služba starší, služba mladší), zkopírujte je (Ctrl+C) a vložte sem. Jména stačí příjmením nebo zkratkou, „Dr.“ nevadí.'),
         ta,
         h('div', { class: 'row', style: { marginTop: '8px' } },
-          btn('Načíst vložené služby', () => { if (importServicesText(ta.value)) ta.value = ''; }, 'primary'),
-          btn('Ze souboru xlsx…', () => fileIn.click()), fileIn)),
+          btn('Načíst vložené služby', () => { if (importServicesText(ta.value)) ta.value = ''; }, 'primary', null, 'clipboard'),
+          btn('Ze souboru xlsx…', () => fileIn.click(), '', null, 'file'), fileIn)),
       card('Úpravy',
         h('div', { class: 'row' }, h('span', null, 'Služba v posledním dni předchozího měsíce (kvůli volnu 1. den):')),
         h('div', { class: 'row' },
@@ -2153,8 +2476,8 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
             const r = C.fillServices(ctx(), { seed: Math.floor(Math.random() * 1e6) + 1 });
             M.services = r.services; save(); render();
             toast(r.filled.length ? 'Doplněno ' + r.filled.length + ' služeb – zkontrolujte je.' : 'Není co doplnit (nebo nikdo nemůže).', r.filled.length ? 'ok' : 'warn');
-          }, '', 'Návrh pro prázdné dny: lékař s kompetencí, přítomný, bez služby den předem a den poté, rovnoměrně'),
-          btn('Vymazat všechny služby', () => { if (confirm('Vymazat všechny služby v tomto měsíci?')) { M.services = {}; save(); render(); } }, 'danger')),
+          }, '', 'Návrh pro prázdné dny: lékař s kompetencí, přítomný, bez služby den předem a den poté, rovnoměrně', 'wand'),
+          btn('Vymazat všechny služby', () => { if (confirm('Vymazat všechny služby v tomto měsíci?')) { M.services = {}; save(); render(); } }, 'ghost danger', null, 'trash')),
         h('p', { class: 'muted small' }, 'Sloupec „Volno“ označuje dny bez denního provozu (víkendy a svátky se nastaví samy; zaškrtnutím přidáte např. ředitelské volno).'))));
 
     const thead = h('thead', null, h('tr', null, ['Datum', 'Den', 'Volno', 'Služba starší', 'Služba mladší', 'Kontrola'].map(t => h('th', null, t))));
@@ -2210,15 +2533,15 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
         'JIP mladší měsíce' + (jp.length ? ' (' + C.juniorLabel(S) + ')' : '') + ':',
         selectEl(juniorOpts, M.jipJunior || '', v => { M.jipJunior = v || null; save(); render(); }, '— nevybráno —')),
       h('span', { class: 'sep' }),
-      btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech. Ručně nastavené buňky (modrý roh) zůstanou.'),
-      btn('Jiná varianta', () => propose((M.seed || 0) + 1), '', 'Jiný návrh se stejnými pravidly'),
-      btn('Vymazat neuzamčené', () => { clearAssign(false); }, '', 'Smaže automaticky navržené buňky, ručně nastavené ponechá'),
-      btn('Vymazat vše', () => { if (confirm('Smazat celý denní provoz včetně ručních úprav?')) clearAssign(true); }, 'danger'),
-      h('span', { class: 'sep' }),
-      btn('Export do Excelu', exportXlsx, 'primary'),
-      btn('Tisk / PDF', printRoster),
-      !M.sheet ? h('span', { class: 'note-warn' }, '⚠ nejsou načtené nepřítomnosti') : null,
-      !nSvc ? h('span', { class: 'note-warn' }, '⚠ nejsou zadané služby') : null));
+      btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech. Ručně nastavené buňky (modrý roh) zůstanou.', 'sparkles'),
+      btn('Jiná varianta', () => propose((M.seed || 0) + 1), '', 'Jiný návrh se stejnými pravidly', 'shuffle'),
+      btn('Vymazat neuzamčené', () => { clearAssign(false); }, 'ghost', 'Smaže automaticky navržené buňky, ručně nastavené ponechá', 'eraser'),
+      btn('Vymazat vše', () => { if (confirm('Smazat celý denní provoz včetně ručních úprav?')) clearAssign(true); }, 'ghost danger', 'Smaže celý denní provoz včetně ručních úprav', 'trash')));
+    if (!M.sheet || !nSvc) {
+      out.append(h('div', { class: 'banner warn no-print' }, icon('alert'), h('span', null,
+        !M.sheet ? 'Nejsou načtené nepřítomnosti – návrh nebude vědět o dovolených. ' : '',
+        !nSvc ? 'Nejsou zadané služby – návrh nebude hlídat volno po službě.' : '')));
+    }
 
     // přehled problémů (seskupený podle textu)
     const groups = new Map();
@@ -2231,13 +2554,15 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
     const list = Array.from(groups.values()).sort((a, b) => (a.sev === b.sev ? a.days[0] - b.days[0] : (a.sev === 'error' ? -1 : 1)));
     const nErr = problems.filter(p => p.sev === 'error').length, nWarn = problems.length - nErr;
     if (problems.length) {
-      out.append(h('details', { class: 'card problems-box no-print', open: nErr ? true : null },
-        h('summary', null, 'Kontrola pravidel: ', nErr ? h('span', { class: 'msg-err' }, nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb')) : 'bez chyb',
-          nWarn ? [' · ', h('span', { class: 'msg-warn' }, nWarn + ' upozornění')] : null),
+      out.append(h('details', { class: 'card problems-box no-print' + (nErr ? ' has-err' : ''), open: nErr ? true : null },
+        h('summary', null, icon(nErr ? 'alert' : 'info'), h('span', null, 'Kontrola pravidel'),
+          nErr ? h('span', { class: 'chip bad' }, nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb')) : h('span', { class: 'chip good' }, 'bez chyb'),
+          nWarn ? h('span', { class: 'chip meh' }, nWarn + ' upozornění') : null,
+          h('span', { class: 'spacer' }), h('span', { class: 'muted small hint' }, 'kliknutím na řádek přejdete na den')),
         h('ul', { class: 'problems' }, list.map(g => h('li', { class: g.sev, onclick: () => flashRow(g.days[0]), title: 'Přejít na den' },
           h('b', null, g.days.map(d => d + '.').join(', ') + ' ' + M.month + '. '), g.msg)))));
     } else {
-      out.append(h('div', { class: 'card no-print', style: { color: 'var(--ok)' } }, '✔ Všechna pravidla jsou splněna.'));
+      out.append(h('div', { class: 'banner ok no-print' }, icon('ok'), h('span', null, 'Všechna pravidla jsou splněna.')));
     }
 
     const thead = h('thead', null, h('tr', null, model.cols.map(col => h('th', { class: 'c-' + col.kind }, col.label))));
@@ -2268,8 +2593,13 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
       h('div', { class: 'print-only print-month' }, C.monthTitle(M.year, M.month)),
       h('div', { class: 'scroll' }, h('table', { class: 'grid roster' }, thead, tbody)),
       halfNote ? h('p', { class: 'print-only print-note' }, halfNote) : null,
-      h('p', { class: 'muted small no-print' }, 'Kliknutím na buňku ji upravíte. Modrý roh = ručně nastaveno (návrh ji nezmění). ' + halfNote +
-        ' Ambulanci, která se ten den ruší, označte v jejím dialogu jako „zavřeno“. Červeně = porušené pravidlo, žlutě = upozornění (podrobnosti po najetí myší).')));
+      h('div', { class: 'legend no-print' },
+        h('span', null, h('i', { class: 'lg-locked' }), 'ručně nastaveno (návrh ji nezmění)'),
+        h('span', null, h('i', { class: 'lg-err' }), 'porušené pravidlo'),
+        h('span', null, h('i', { class: 'lg-warn' }), 'upozornění'),
+        h('span', null, h('i', { class: 'lg-off' }), 'víkend / svátek')),
+      h('p', { class: 'muted small no-print' }, 'Kliknutím na buňku ji upravíte, podrobnosti problému ukáže najetí myší. ' + halfNote +
+        ' Ambulanci, která se ten den ruší, označte v jejím dialogu jako „zavřeno“.')));
     return out;
   }
 
@@ -2490,14 +2820,14 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
 
     const usualPosOpts = [{ value: C.JUNIOR, label: '★ JIP mladší měsíce' }]
       .concat(S.employees.map(e => ({ value: e.id, label: e.surname + ' (' + e.abbr + ')' })));
-    out.append(h('div', { class: 'cols2' },
+    out.append(h('div', { class: 'cols2 fit-right' },
       card('Obecné', h('div', { class: 'form-grid' },
-        h('span', null, 'Oddělení (nadpis rozpisu)'), bindText(S, 'department'),
-        h('span', null, 'Min. lékařů na JIP (každý půlden)'), bindNumber(S, 'jipMin', 1, 6),
-        h('span', null, 'Min. lékařů na oddělení'), bindNumber(S, 'oddMin', 0, 30),
-        h('span', null, 'Zobrazit sloupec Oddělení'), bindCheck(S, 'showOdd'),
-        h('span', null, 'Dopoledne / odpoledne v rozpisu'),
-        selectEl(C.HALF_VIEWS.map(o => ({ value: o.code, label: o.label })), S.halfView, v => { S.halfView = v; save(); }))),
+        h('label', { class: 'field wide' }, h('span', null, 'Oddělení (nadpis rozpisu)'), bindText(S, 'department')),
+        field('Min. lékařů na JIP (každý půlden)', bindNumber(S, 'jipMin', 1, 6)),
+        field('Min. lékařů na oddělení', bindNumber(S, 'oddMin', 0, 30)),
+        h('label', { class: 'field wide' }, h('span', null, 'Dopoledne / odpoledne v rozpisu'),
+          selectEl(C.HALF_VIEWS.map(o => ({ value: o.code, label: o.label })), S.halfView, v => { S.halfView = v; save(); })),
+        h('label', { class: 'check wide' }, bindCheck(S, 'showOdd'), 'Zobrazit sloupec Oddělení'))),
       card('Pozice denního provozu',
         h('div', { class: 'scroll' }, h('table', { class: 'grid pos-grid' }, h('thead', null, h('tr', null,
           h('th', null, 'Název sloupce'), h('th', null, 'Požadovaná kompetence'), h('th', null, 'Povinná'),
@@ -2541,16 +2871,16 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
           if (confirm('Odstranit zaměstnance ' + C.fullName(e) + '? (V uložených rozpisech zůstane jako neznámý.)')) {
             S.employees.splice(S.employees.indexOf(e), 1); save(); render();
           }
-        }, 'small danger', 'Odstranit'))]);
+        }, 'small icon-only danger', 'Odstranit'))]);
       return tr;
     });
     out.append(card('Zaměstnanci a kompetence',
       h('p', { class: 'muted' }, 'Zaškrtněte, co kdo smí dělat. Jméno se páruje s tabulkami podle příjmení, zkratky nebo „jiných jmen“ (bez ohledu na diakritiku a titul). Pracovní dny: kdy lékař chodí do práce (zkrácené úvazky). Preferuje: kam ho návrh dává přednostně (např. stálí lékaři JIP). Výchozí kompetence jsou odhadnuté z listopadového rozpisu – zkontrolujte je.'),
       h('div', { class: 'scroll' }, h('table', { class: 'grid emp-grid' }, h('thead', null, head), h('tbody', null, body))),
-      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('+ Přidat zaměstnance', () => {
+      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Přidat zaměstnance', () => {
         const name = prompt('Příjmení nového zaměstnance:');
         if (name && name.trim()) { S.employees.push(C.newEmployee(S, name.trim())); save(); render(); }
-      }))));
+      }, '', null, 'plus'))));
 
     // ambulance
     const usualOpts = S.employees.map(e => ({ value: e.id, label: C.fullName(e) }));
@@ -2559,15 +2889,15 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
       h('td', null, selectEl([1, 2, 3, 4, 5].map(d => ({ value: String(d), label: C.ISO_DOW_LABEL[d] })), String(a.dow), v => { a.dow = Number(v); save(); })),
       h('td', null, selectEl([{ value: 'AM', label: 'dopoledne' }, { value: 'PM', label: 'odpoledne' }], a.half, v => { a.half = v; save(); render(); })),
       h('td', null, selectEl(usualOpts, a.usual || '', v => { a.usual = v || null; save(); }, '—')),
-      h('td', null, btn('✕', () => { S.clinics.splice(S.clinics.indexOf(a), 1); save(); render(); }, 'small danger', 'Odstranit'))));
+      h('td', null, btn('✕', () => { S.clinics.splice(S.clinics.indexOf(a), 1); save(); render(); }, 'small icon-only danger', 'Odstranit'))));
     out.append(card('Ambulance (pevný týdenní rozpis)',
       h('p', { class: 'muted' }, 'Každý řádek = jedna ambulance v daný den a půlden, obsazená jedním lékařem s kompetencí stejného názvu (sloupce v tabulce zaměstnanců). Potřebuje-li ambulance dva lékaře, přidejte řádek dvakrát. ' +
         '„Obvykle“ = lékař, kterého návrh na ambulanci dá. Ambulance bez obvyklého lékaře (nebo když obvyklý lékař nemůže) zůstane v rozpisu „neobsazeno“; ručně ji lze obsadit kliknutím na buňku. ' +
         'Zrušenou ambulanci označíte v rozpisu kliknutím na buňku → „Zavřeno“.'),
       h('table', { class: 'grid' }, h('thead', null, h('tr', null, ['Ambulance', 'Den', 'Půlden', 'Obvykle', ''].map(t => h('th', null, t)))), h('tbody', null, clinicRows)),
-      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('+ Přidat ambulanci', () => {
+      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Přidat ambulanci', () => {
         S.clinics.push({ id: 'a' + Date.now().toString(36), name: 'Nová ambulance', dow: 1, half: 'AM', usual: null }); save(); render();
-      })),
+      }, '', null, 'plus')),
       h('label', { class: 'check', style: { marginTop: '10px' } }, bindCheck(S, 'clinicSubstitute'),
         'Když obvyklý lékař chybí nebo nemůže, navrhnout zástup (jiného lékaře s kompetencí pro ambulanci)')));
 
@@ -2590,21 +2920,21 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
     // záloha
     const bkIn = h('input', { type: 'file', accept: '.json', style: { display: 'none' }, onchange: e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; } });
     out.append(card('Záloha a přenos na jiný počítač',
-      h('p', { class: 'muted' }, 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor .json (tlačítka zde nebo nahoře v liště; zálohu lze také přetáhnout do okna).'),
+      h('p', { class: 'muted' }, 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor .json (tlačítka zde nebo vlevo dole v postranním panelu; zálohu lze také přetáhnout do okna).'),
       h('div', { class: 'row' },
-        btn('Stáhnout zálohu (vše)', () => exportBackup(true), 'primary'),
-        btn('Stáhnout jen nastavení', () => exportBackup(false)),
-        btn('Načíst zálohu ze souboru .json…', () => bkIn.click()), bkIn),
+        btn('Stáhnout zálohu (vše)', () => exportBackup(true), 'primary', null, 'download'),
+        btn('Stáhnout jen nastavení', () => exportBackup(false), '', null, 'download'),
+        btn('Načíst zálohu ze souboru .json…', () => bkIn.click(), '', null, 'upload'), bkIn),
       h('div', { class: 'row' },
         btn('Smazat data měsíce ' + C.monthTitle(state.M.year, state.M.month), () => {
           if (confirm('Smazat nepřítomnosti, služby a rozpis pro ' + C.monthTitle(state.M.year, state.M.month) + '?')) {
             lsDel(KEY_MONTH + C.monthKey(state.M.year, state.M.month));
             state.M = C.newMonth(state.M.year, state.M.month); save(); render();
           }
-        }, 'danger'),
+        }, 'ghost danger', null, 'trash'),
         btn('Obnovit výchozí nastavení', () => {
           if (confirm('Vrátit nastavení (zaměstnanci, kompetence, ambulance…) do výchozího stavu?')) { state.S = C.defaultSettings(); save(); render(); }
-        }, 'danger'))));
+        }, 'ghost danger', null, 'trash'))));
     return out;
   }
 
@@ -2655,11 +2985,11 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
     const li = t => h('li', null, t);
     return h('div', { class: 'view help' }, card('Jak na to',
       h('ol', null,
-        li('Nahoře vyberte měsíc (◀ ▶).'),
-        li('Záložka 1 Nepřítomnosti: přetáhněte tabulku nepřítomností (.xlsx stažený z Google disku) nebo zadejte odkaz na Google tabulku. List pro daný měsíc se najde sám. Kliknutím na buňku lze nepřítomnost upravit (např. jen dopoledne).'),
-        li('Záložka 2 Služby: vložte služby starší/mladší zkopírované z tabulky služeb (Ctrl+C → Ctrl+V), nebo je vyberte ručně. Konflikty se ukážou hned.'),
-        li('Záložka 3 Rozpis: vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“. Návrh obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše. Zrušenou ambulanci označte v jejím dialogu jako „Zavřeno“.'),
-        li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“.')),
+        li('Vpravo nahoře vyberte měsíc (šipkami ‹ ›).'),
+        li('Krok 1 Nepřítomnosti: přetáhněte tabulku nepřítomností (.xlsx stažený z Google disku) nebo zadejte odkaz na Google tabulku. List pro daný měsíc se najde sám. Kliknutím na buňku lze nepřítomnost upravit (např. jen dopoledne).'),
+        li('Krok 2 Služby: vložte služby starší/mladší zkopírované z tabulky služeb (Ctrl+C → Ctrl+V), nebo je vyberte ručně. Konflikty se ukážou hned.'),
+        li('Krok 3 Rozpis: vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“. Návrh obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše. Zrušenou ambulanci označte v jejím dialogu jako „Zavřeno“.'),
+        li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“ (vpravo nahoře v kroku Rozpis).')),
       h('h3', null, 'Pravidla, která aplikace hlídá'),
       h('ul', null,
         li('Každý den služba starší i mladší, každá lékařem s odpovídající kompetencí; nikdo nemá obě služby v jednom dni.'),
@@ -2674,7 +3004,7 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
         li('Na oddělení nesmí být lékař, který má ten den JIP.'),
         li('O víkendech a svátcích se obsazují jen služby.')),
       h('h3', null, 'Ukládání a záloha'),
-      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač: tlačítko „Uložit zálohu“ nahoře stáhne soubor .json, „Načíst zálohu“ ho obnoví (soubor lze také přetáhnout do okna). Tabulky na Google disku aplikace nikdy nemění.')));
+      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač: tlačítko „Uložit zálohu“ vlevo dole stáhne soubor .json, „Načíst zálohu“ ho obnoví (soubor lze také přetáhnout do okna). Tabulky na Google disku aplikace nikdy nemění.')));
   }
 
   // ================================================================= export

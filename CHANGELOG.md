@@ -2,6 +2,23 @@
 
 Podstatné změny aplikace Rozpis, nejnovější nahoře.
 
+## Verze 2.1 – 28. 11. 2026 – nový vzhled
+
+- **Rozložení jako aplikace.** Místo tmavé horní lišty je vlevo postranní panel s ikonami:
+  kroky měsíce *1 Nepřítomnosti → 2 Služby → 3 Rozpis* (hotový krok má zelenou fajfku,
+  počet chyb rozpisu je u kroku 3 červeně), pod nimi *Přehled, Nastavení, Nápověda*
+  a dole *Uložit zálohu / Načíst zálohu*. Panel lze zúžit na ikony (*Zúžit panel*);
+  na obrazovce užší než 1100 px je zúžený sám.
+- **Záhlaví stránky** s názvem a popisem kroku, výběrem měsíce (‹ ›) a stavem kontroly.
+  V kroku Rozpis jsou tu také *Export do Excelu* a *Tisk / PDF*.
+- **Tabulky** mají záhlaví, které při posouvání zůstává nahoře (tabulka se posouvá ve svém
+  rámečku); po úpravě buňky zůstane tabulka na stejném místě. Víkendy a svátky jsou
+  světle šedomodré, buňka rozpisu pod myší se zvýrazní.
+- **Tlačítka s ikonami**, jednotná pole formulářů, nové dialogy a oznámení (nejvýš 4 najednou),
+  legenda pod rozpisem, souhrn kontroly pravidel se štítky chyb a upozornění.
+- Nastavení → *Obecné* má popisky nad poli.
+- Tisk a export do Excelu se nezměnily.
+
 ## Verze 2 – 28. 11. 2026
 
 ### Nová pravidla návrhu a kontroly
