@@ -5,12 +5,16 @@
  *   viz README → „Online verze a Google Disk“. Není to heslo – je vázané na adresu,
  *   ze které aplikace běží (https://martinhub-tech.github.io), takže může být veřejné.
  *   Prázdné = tlačítko Google Disku se nezobrazí (aplikace funguje jen v prohlížeči).
+ * googleApiKey: „klíč API“ z Google Cloud Console pro výběr souboru sdíleného jiným
+ *   účtem (Google Picker API), viz README → „Sdílení s kolegy“. Také není tajný – omezte ho
+ *   v Cloud Console na adresu aplikace a Google Picker API. Prázdné = sdílení se nenabízí.
  * onlineUrl: adresa online verze (zobrazí se v aplikaci otevřené ze souboru).
  */
 (function (root) {
   'use strict';
   root.ROZPIS_CONFIG = Object.assign({
     googleClientId: '',
+    googleApiKey: '',
     onlineUrl: 'https://martinhub-tech.github.io/rozpis.github.io/',
     driveFileName: 'Rozpis – data.json',
   }, root.ROZPIS_CONFIG || {}); // (testy mohou hodnoty nastavit předem)
