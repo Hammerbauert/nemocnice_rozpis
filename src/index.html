@@ -17,13 +17,23 @@
   </div>
   <nav id="tabs" class="tabs"></nav>
   <div id="status" class="status"></div>
+  <div class="backup-bar">
+    <button id="saveBackup" type="button" title="Stáhnout zálohu všech dat (nastavení i měsíců) do souboru .json">Uložit zálohu</button>
+    <button id="loadBackup" type="button" title="Načíst zálohu ze souboru .json (soubor lze také přetáhnout do okna)">Načíst zálohu</button>
+  </div>
 </header>
 <main id="main"><p class="loading">Načítám…</p></main>
 <dialog id="dlg"></dialog>
 <div id="toasts" class="toasts no-print"></div>
-<script src="vendor/exceljs.min.js"></script>
 <script src="defaults.js"></script>
 <script src="core.js"></script>
 <script src="app.js"></script>
+<!--
+  Knihovna ExcelJS 4.4.0 (MIT) pro čtení a zápis souborů .xlsx.
+  Dlouhý nečitelný blok níže je jen tato knihovna (zhuštěný kód), nejsou to data
+  ani ukázkový rozpis. Aplikace ji potřebuje k načtení tabulky nepřítomností
+  a k exportu do Excelu bez internetu. Needitujte ji.
+-->
+<script src="vendor/exceljs.min.js"></script>
 </body>
 </html>

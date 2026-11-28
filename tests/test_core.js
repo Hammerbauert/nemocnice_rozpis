@@ -47,13 +47,18 @@ function verifyRules(ctx, opts) {
     }
     const slots = C.daySlots(ctx, c);
     const jipIds = new Set();
+    const svcToday = [(M.services[c.day] || {}).ST, (M.services[c.day] || {}).ML];
+    const J = M.jipJunior;
     for (const h of C.HALVES) {
       const seen = new Set();
       const jip = [];
       for (const s of slots.filter(s => s.half === h)) {
+        if (dA[s.key] && dA[s.key].closed) continue;
         const id = dA[s.key] && dA[s.key][h];
         if (!id) { if (s.mandatory && !(opts.ignoreClinics && s.kind === 'CLINIC')) errs.push(c.day + ' ' + h + ': neobsazeno ' + s.key); continue; }
         const e = ctx.byId[id];
+        if (s.kind === 'POS' && s.pos.noService && svcToday.indexOf(id) >= 0) errs.push(c.day + ' ' + h + ': ' + id + ' má službu a je na ' + s.key);
+        if (J && id === J && !(s.kind === 'POS' && s.pos.usual === C.JUNIOR)) errs.push(c.day + ' ' + h + ': JIP mladší měsíce na ' + s.key);
         if (seen.has(id)) errs.push(c.day + ' ' + h + ': ' + id + ' dvakrát');
         seen.add(id);
         if (!C.canDo(e, s)) errs.push(c.day + ' ' + h + ': ' + id + ' bez kompetence na ' + s.key);
@@ -65,7 +70,10 @@ function verifyRules(ctx, opts) {
       if (jip.length < S.jipMin) errs.push(c.day + ' ' + h + ': JIP jen ' + jip.length);
       if (!jip.some(e => C.hasComp(e, 'JIP_ST'))) errs.push(c.day + ' ' + h + ': JIP bez staršího');
     }
-    for (const id of (dA.ODD && dA.ODD.ids) || []) if (jipIds.has(id)) errs.push(c.day + ': ' + id + ' na oddělení i JIP');
+    for (const id of (dA.ODD && dA.ODD.ids) || []) {
+      if (jipIds.has(id)) errs.push(c.day + ': ' + id + ' na oddělení i JIP');
+      if (J && id === J) errs.push(c.day + ': JIP mladší měsíce na oddělení');
+    }
   }
   return errs;
 }
@@ -235,7 +243,8 @@ const addComp = (id, ...codes) => { const e = SC.employees.find(x => x.id === id
 addComp('simerova', 'A:Sono', 'ODD'); addComp('kralik', 'A:EMG', 'A:Sono'); addComp('smutny', 'A:EXPY', 'A:Hlavy');
 addComp('mauerova', 'A:Hlavy', 'A:Sono'); addComp('fialova', 'A:Sono'); addComp('nemec', 'A:EMG');
 SC.clinics.find(a => a.id === 'a3').usual = 'kralik';
-test('s kompetencemi pro ambulance: bez chyb, ambulance obsazené, obvyklý lékař dodržen', () => {
+SC.clinicSubstitute = true;
+test('s kompetencemi a povoleným zástupem: bez chyb, ambulance obsazené, obvyklý lékař dodržen', () => {
   const M = novemberMonth(SC);
   M.assign = C.proposeDaily(C.makeContext(SC, M), {});
   const ctx = C.makeContext(SC, M);
@@ -298,7 +307,7 @@ test('víkend: denní provoz se neobsazuje', () => {
   eq(M.assign[7] || {}, {});
   eq(M.assign[17] || {}, {});
 });
-test('model tabulky: sloupce a text „A/B“ pro rozdělený den', () => {
+test('model tabulky: sloupce, rozdělený den pod sebou, služby bez „Dr.“', () => {
   const M = novemberMonth(SC);
   M.assign = C.proposeDaily(C.makeContext(SC, M), {});
   M.assign[2].K1 = { AM: 'erbertova', PM: 'musinska', lock: true };
@@ -307,8 +316,8 @@ test('model tabulky: sloupce a text „A/B“ pro rozdělený den', () => {
   eq(model.cols.map(c => c.label), ['Datum', 'Den', 'Služba ST', 'Služba ML', 'Konz 1', 'Konz 2', 'JIP 1', 'JIP 2', 'JIP 3',
     'Oddělení', 'Sono dop.', 'Sono odp.', 'EMG dop.', 'EXPY odp.', 'Hlavy odp.', 'Stáže, dovolená']);
   const r2 = model.rows[1];
-  eq(r2.cells.K1.text, 'Erb/Muš');
-  eq(r2.cells['S:ST'].text, 'Dr. Řeháčková');
+  eq(r2.cells.K1.text, 'Erb\nMuš');
+  eq(r2.cells['S:ST'].text, 'Řeháčková');
   eq(model.rows[0].cells.K1.na, true);
   eq(r2.cells['CC:EMG|AM'].na, true);
   eq(model.rows[2].cells['CC:EMG|AM'].text, 'Krá');
@@ -320,6 +329,130 @@ test('statistiky', () => {
   const st = C.computeStats(C.makeContext(SC, M));
   eq([st.fialova.ST, st.fialova.WE, st.nemec.ML], [5, 2, 5]);
   ok(st.zanova.ABS === 11, 'Záň ABS ' + st.zanova.ABS); // pracovní dny 2.–16. 11.
+});
+
+print('Úpravy 28. 11. 2026');
+const workHalves = ctx => ctx.cal.filter(c => c.working).flatMap(c => C.HALVES.map(h => ({ c, h })));
+test('Konz 1 nikdy nemá lékař, který má ten den službu (návrh i kontrola)', () => {
+  const M = novemberMonth(SC);
+  M.assign = C.proposeDaily(C.makeContext(SC, M), {});
+  let ctx = C.makeContext(SC, M);
+  eq(verifyRules(ctx), []);
+  for (const { c, h } of workHalves(ctx)) {
+    const id = M.assign[c.day].K1[h];
+    ok(id && C.servicePeople(ctx, c.day).indexOf(id) < 0, c.day + ' ' + h + ': ' + id);
+  }
+  const svc = M.services[3].ML; // Hájková má 3. 11. službu mladší
+  M.assign[3].K1 = { AM: svc, PM: svc, lock: true };
+  ctx = C.makeContext(SC, M);
+  const msgs = C.checkMonth(ctx).filter(p => p.day === 3 && p.key === 'K1').map(p => p.msg);
+  ok(msgs.some(m => m === 'Konz 1 (dop.): Háj – má ten den službu'), msgs.join('|'));
+});
+test('JIP mladší měsíce: na JIP 3 vždy, když může, a nikde jinde', () => {
+  const M = novemberMonth(SC);
+  M.jipJunior = 'musinska';
+  M.assign = C.proposeDaily(C.makeContext(SC, M), {});
+  let ctx = C.makeContext(SC, M);
+  eq(verifyRules(ctx), []);
+  eq(C.checkMonth(ctx).filter(p => p.sev === 'error'), []);
+  let n = 0;
+  for (const { c, h } of workHalves(ctx)) {
+    const free = C.dailyBlockers(ctx, ctx.byId.musinska, c, h).length === 0;
+    const on = M.assign[c.day].JIP3[h] === 'musinska';
+    if (free !== on) throw new Error(c.day + ' ' + h + ': volná ' + free + ', JIP 3 = ' + M.assign[c.day].JIP3[h]);
+    if (on) n++;
+  }
+  ok(n >= 30, 'Muš na JIP 3: ' + n + ' půldnů');
+  // ruční porušení: Muš na Konz 2 a na oddělení, JIP 3 má někdo jiný
+  const d = ctx.cal.find(c => c.working && M.assign[c.day].JIP3.AM === 'musinska' && M.assign[c.day].JIP3.PM === 'musinska').day;
+  M.assign[d].JIP3 = { AM: 'marackova', PM: 'marackova', lock: true };
+  M.assign[d].K2 = { AM: 'musinska', PM: null, lock: true };
+  M.assign[d].ODD = { ids: ['musinska'], lock: true };
+  ctx = C.makeContext(SC, M);
+  const msgs = C.checkMonth(ctx).filter(p => p.day === d).map(p => p.sev + ' ' + p.msg);
+  ok(msgs.indexOf('error Konz 2 (dop.): Muš – JIP mladší měsíce – smí jen na JIP 3') >= 0, msgs.join('|'));
+  ok(msgs.indexOf('error Oddělení: Muš je JIP mladší měsíce – smí jen na JIP 3') >= 0, msgs.join('|'));
+  ok(msgs.indexOf('warn JIP mladší měsíce Muš je volný, ale není na JIP 3 (odp.)') >= 0, msgs.join('|'));
+});
+test('přednostní lékaři: Ei na JIP 1, Fia na JIP 2, kdykoli můžou', () => {
+  const M = novemberMonth(S0);
+  M.jipJunior = 'musinska';
+  M.assign = C.proposeDaily(C.makeContext(S0, M), {});
+  const ctx = C.makeContext(S0, M);
+  eq(verifyRules(ctx, { ignoreClinics: true }), []);
+  for (const [id, key] of [['eichlova', 'JIP1'], ['fialova', 'JIP2']]) {
+    for (const { c, h } of workHalves(ctx)) {
+      if (C.dailyBlockers(ctx, ctx.byId[id], c, h).length) continue;
+      eq(M.assign[c.day][key][h], id, c.day + '. ' + h + ' ' + key);
+    }
+  }
+});
+test('JIP 1 je obsazená, kdykoli je volný lékař s kompetencí (varianty 0–4)', () => {
+  for (let seed = 0; seed <= 4; seed++) {
+    const M = novemberMonth(SC);
+    M.jipJunior = 'musinska';
+    M.assign = C.proposeDaily(C.makeContext(SC, M), { seed });
+    const ctx = C.makeContext(SC, M);
+    for (const { c, h } of workHalves(ctx)) {
+      const dA = M.assign[c.day];
+      if (dA.JIP1[h]) continue;
+      const slots = C.daySlots(ctx, c);
+      const s1 = slots.find(s => s.key === 'JIP1' && s.half === h);
+      const busy = new Set(slots.filter(s => s.half === h).map(s => dA[s.key] && dA[s.key][h]).filter(Boolean));
+      const free = SC.employees.filter(e => C.isActive(e) && C.canDo(e, s1) && !busy.has(e.id) &&
+        !C.dailyBlockers(ctx, e, c, h).length && !C.slotBlockers(ctx, e, c, s1).length);
+      eq(free.map(e => e.id), [], 'seed ' + seed + ', ' + c.day + '. ' + h + ': JIP 1 prázdná');
+    }
+  }
+});
+test('ambulance bez obvyklého lékaře zůstane neobsazená („neobsazeno“, jen upozornění)', () => {
+  const S = C.defaultSettings();
+  for (const id of ['simerova', 'fialova']) S.employees.find(e => e.id === id).comp.push('A:Sono');
+  S.clinics.find(a => a.id === 'a1').usual = 'simerova'; // Sono po dop.; Sono po odp. bez obvyklého
+  const M = novemberMonth(S);
+  M.assign = C.proposeDaily(C.makeContext(S, M), {});
+  const ctx = C.makeContext(S, M);
+  eq([2, 9, 16, 23, 30].map(d => M.assign[d]['C:a1'].AM), ['simerova', 'simerova', null, 'simerova', 'simerova']); // 16. dovolená
+  eq([2, 9, 16, 23, 30].map(d => M.assign[d]['C:a2'].PM), [null, null, null, null, null]);
+  const probs = C.checkMonth(ctx).filter(p => p.key === 'C:a2' || p.key === 'C:a1');
+  ok(probs.every(p => p.sev === 'warn'), JSON.stringify(probs));
+  ok(probs.some(p => p.day === 2 && p.msg === 'Sono (odp.): neobsazeno – ambulance nemá obvyklého lékaře (Nastavení)'), JSON.stringify(probs));
+  const model = C.rosterModel(ctx, C.checkMonth(ctx));
+  eq([model.rows[1].cells['CC:Sono|AM'].text, model.rows[1].cells['CC:Sono|PM'].text, model.rows[1].cells['CC:Sono|PM'].vacant], ['Šim', 'neobsazeno', true]);
+});
+test('zavřená ambulance: návrh ji nechá, kontrola ji neřeší, v rozpisu „zavřeno“', () => {
+  const M = novemberMonth(SC);
+  M.assign = { 3: { 'C:a3': { AM: null, PM: null, lock: true, closed: true } } }; // EMG út 3. 11.
+  M.assign = C.proposeDaily(C.makeContext(SC, M), {});
+  eq(M.assign[3]['C:a3'], { AM: null, PM: null, lock: true, closed: true });
+  const ctx = C.makeContext(SC, M);
+  eq(C.checkMonth(ctx).filter(p => p.day === 3 && p.key === 'C:a3'), []);
+  eq(M.assign[10]['C:a3'].AM, 'kralik');
+  const cell = C.rosterModel(ctx, []).rows[2].cells['CC:EMG|AM'];
+  eq([cell.text, cell.closed, cell.locked], ['zavřeno', true, false]);
+});
+test('zobrazení půldnů: samostatné sloupce dop./odp. a „Erb/Muš“', () => {
+  const S = C.clone(SC);
+  const M = novemberMonth(S);
+  M.assign = C.proposeDaily(C.makeContext(S, M), {});
+  M.assign[2].K1 = { AM: 'erbertova', PM: 'musinska', lock: true };
+  S.halfView = 'cols';
+  let model = C.rosterModel(C.makeContext(S, M), []);
+  eq(model.cols.slice(4, 8).map(c => c.label), ['Konz 1 dop.', 'Konz 1 odp.', 'Konz 2 dop.', 'Konz 2 odp.']);
+  eq([model.rows[1].cells['K1|AM'].text, model.rows[1].cells['K1|PM'].text], ['Erb', 'Muš']);
+  S.halfView = 'slash';
+  model = C.rosterModel(C.makeContext(S, M), []);
+  eq(model.rows[1].cells.K1.text, 'Erb/Muš');
+});
+test('nastavení ze zálohy verze 1 dostane nová pravidla', () => {
+  const v1 = C.clone(globalThis.ROZPIS_DEFAULTS);
+  v1.version = 1;
+  v1.positions = v1.positions.map(p => ({ id: p.id, label: p.label, req: p.req, mandatory: p.mandatory }));
+  delete v1.halfView; delete v1.clinicSubstitute;
+  const S = C.normalizeSettings(v1);
+  eq(S.positions.map(p => [p.id, p.usual, p.noService]),
+    [['K1', null, true], ['K2', null, false], ['JIP1', 'eichlova', false], ['JIP2', 'fialova', false], ['JIP3', '@jipml', false]]);
+  eq([S.version, S.halfView, S.clinicSubstitute], [2, 'lines', false]);
 });
 
 print('Google (gviz)');

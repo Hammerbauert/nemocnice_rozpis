@@ -54,6 +54,51 @@
   ];
   const BIG = 1e9; // zakázané přiřazení
   const EMPTY_MANDATORY = 1e6; // cena za neobsazenou povinnou pozici
+  /** positions[].usual = JUNIOR: pozici přednostně dostane „JIP mladší měsíce“ (M.jipJunior). */
+  const JUNIOR = '@jipml';
+  const HALF_VIEWS = [
+    { code: 'lines', label: 'dvě zkratky pod sebou (nahoře dop., dole odp.)' },
+    { code: 'cols', label: 'samostatné sloupce dop. / odp. u každé pozice' },
+    { code: 'slash', label: 'v jedné buňce „Erb/Muš“ (dop./odp.)' },
+  ];
+
+  /*
+   * Váhy návrhu denního provozu (proposeDaily). Každý půlden se hledá přiřazení
+   * lékařů na místa s nejnižší součtovou „cenou“: záporné číslo = přednost,
+   * kladné = penalizace. Zakázané kombinace (kompetence, nepřítomnost, den po
+   * službě, …) se neřeší vahami, ty jsou vyloučené vždy. Návod: CHEATSHEET.md.
+   */
+  const WEIGHTS = {
+    base: 10,             // základní cena každého přiřazení
+    emptyOptional: 200,   // neobsazené nepovinné místo (JIP 1): obsadí se, je-li kdo volný
+    clinicUsual: -50,     // obvyklý lékař ambulance
+    clinicCount: 3,       // × počet dosavadních ambulancí lékaře v měsíci (zástupy rovnoměrně)
+    posUsual: -25,        // přednostní lékař pozice (např. Ei na JIP 1, Fia na JIP 2)
+    juniorUsual: -80,     // JIP mladší měsíce na své pozici (JIP 3)
+    juniorComp: -8,       // na pozici JIP mladší měsíce jiný lékař s kompetencí JIP mladší (bez JIP starší)
+    prefMatch: -30,       // „Preferuje“ odpovídá skupině pozice (JIP / Konz)
+    prefOther: 15,        // „Preferuje“ jinou skupinu
+    jipContinuity: -20,   // byl na JIP předchozí pracovní den
+    jipSameSlot: -8,      // … a na stejné pozici
+    jipCount: 0.5,        // × počet dní na JIP v měsíci (jen lékaři bez preference JIP)
+    konzSameSlot: 2,      // stejná Konz jako předchozí pracovní den (střídání)
+    konzCount: 4,         // × počet Konz v měsíci (rovnoměrnost)
+    sameAllDay: -40,      // stejné místo dopoledne i odpoledne
+    splitDay: 15,         // druhý půlden na jiné pozici
+    clinicOtherHalf: 15,  // lékař má v druhém půldni ambulanci
+    variantNoise: 8,      // „Jiná varianta“: ke každé ceně náhodně 0 až 8
+  };
+
+  /*
+   * Váhy „Doplnit prázdné služby“ (fillServices). Mezi lékaři, kteří službu smějí
+   * mít, vyhraje ten s nejnižším skóre. Návod: CHEATSHEET.md.
+   */
+  const SERVICE_WEIGHTS = {
+    perService: 10,  // × počet služeb lékaře v měsíci (rovnoměrnost)
+    perWeekend: 6,   // × počet víkendových/svátečních služeb (jen když se obsazuje víkend/svátek)
+    nearby: 4,       // lékař má službu ob den (o 2 dny dříve nebo později)
+    random: 3,       // náhoda 0 až 3 (každé kliknutí na tlačítko dá jiný výsledek)
+  };
 
   // ------------------------------------------------------------- pomocné funkce
   function clone(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
@@ -215,13 +260,15 @@
     if (S.jipMin == null) S.jipMin = 2;
     if (S.oddMin == null) S.oddMin = 2;
     if (S.showOdd == null) S.showOdd = true;
+    if (!HALF_VIEWS.some(v => v.code === S.halfView)) S.halfView = 'lines';
+    if (S.clinicSubstitute == null) S.clinicSubstitute = false;
     if (!Array.isArray(S.positions) || !S.positions.length) {
       S.positions = [
-        { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true },
-        { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true },
-        { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false },
-        { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true },
-        { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true },
+        { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, usual: null },
+        { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, usual: null },
+        { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, usual: null },
+        { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, usual: null },
+        { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, usual: JUNIOR },
       ];
     }
     if (!Array.isArray(S.employees)) S.employees = [];
@@ -236,6 +283,21 @@
       if (e.active == null) e.active = true;
       if (e.maxServices === undefined) e.maxServices = null;
     }
+    // Nastavení z verze 1 (záloha do 28. 11. 2026): doplnit nová pravidla.
+    if (!(S.version >= 2)) {
+      const pos = id => S.positions.find(p => p.id === id && p.usual === undefined);
+      const emp = id => S.employees.some(e => e.id === id) ? id : null;
+      const k1 = S.positions.find(p => p.id === 'K1');
+      if (k1 && k1.noService == null) k1.noService = true;
+      if (pos('JIP1')) pos('JIP1').usual = emp('eichlova');
+      if (pos('JIP2')) pos('JIP2').usual = emp('fialova');
+      if (pos('JIP3')) pos('JIP3').usual = JUNIOR;
+      S.version = 2;
+    }
+    for (const p of S.positions) {
+      if (p.usual === undefined) p.usual = null;
+      p.noService = !!p.noService;
+    }
     if (!Array.isArray(S.clinics)) S.clinics = [];
     S.clinics.forEach((a, i) => { if (!a.id) a.id = 'a' + Date.now().toString(36) + i; if (!a.half) a.half = 'AM'; if (!a.dow) a.dow = 1; });
     if (!Array.isArray(S.absenceLabels)) S.absenceLabels = [];
@@ -249,7 +311,7 @@
     return {
       year: y, month: m, source: null, sheet: null, sheetNext: null,
       absOverrides: {}, dayOverrides: {}, services: {}, prevLast: { ST: null, ML: null },
-      assign: {}, notes: {}, seed: 0,
+      assign: {}, notes: {}, seed: 0, jipJunior: null,
     };
   }
 
@@ -493,6 +555,41 @@
 
   function slotTitle(s) { return s.label + ' (' + HALF_LABEL[s.half] + ')'; }
 
+  /** Ambulance zrušená pro daný den (v rozpisu „zavřeno“). */
+  function isClosed(dA, s) { return !!(dA && dA[s.key] && dA[s.key].closed); }
+
+  /** JIP mladší měsíce (id), je-li vybrán a existuje. */
+  function jipJunior(ctx) {
+    const id = ctx.M.jipJunior;
+    return id && ctx.byId[id] ? id : null;
+  }
+  function juniorPositions(S) { return S.positions.filter(p => p.usual === JUNIOR); }
+  function juniorLabel(S) {
+    const jp = juniorPositions(S);
+    return jp.length ? jp.map(p => p.label).join(', ') : 'JIP';
+  }
+  /** Smí JIP mladší měsíce na toto místo? Jen na své pozici (JIP 3), jinak nikam. */
+  function juniorMayTake(S, s) {
+    if (s.kind !== 'POS') return false;
+    return juniorPositions(S).length ? s.pos.usual === JUNIOR : posGroup(s.pos) === 'JIP';
+  }
+
+  /** Přednostní lékař místa (id) – obvyklý lékař ambulance, přednostní lékař pozice. */
+  function usualOf(ctx, s) {
+    if (s.kind === 'CLINIC') return s.clinic.usual || null;
+    return s.pos.usual === JUNIOR ? jipJunior(ctx) : (s.pos.usual || null);
+  }
+
+  function hasServiceOn(ctx, empId, day) { return servicePeople(ctx, day).indexOf(empId) >= 0; }
+
+  /** Pravidla vázaná na konkrétní místo (doplňuje dailyBlockers). Prázdné pole = smí. */
+  function slotBlockers(ctx, e, c, s) {
+    const r = [];
+    if (s.kind === 'POS' && s.pos.noService && hasServiceOn(ctx, e.id, c.day)) r.push('má ten den službu');
+    if (e.id === jipJunior(ctx) && !juniorMayTake(ctx.S, s)) r.push('JIP mladší měsíce – smí jen na ' + juniorLabel(ctx.S));
+    return r;
+  }
+
   // ---------------------------------------------- přiřazovací problém (Kuhn–Munkres)
   /** Minimální přiřazení: cost n×m, n ≤ m. Vrací pro každý řádek index sloupce. */
   function hungarian(cost) {
@@ -536,13 +633,14 @@
    * Ručně zamčené buňky (lock) zůstanou beze změny. opts.seed > 0 = jiná varianta.
    * Každý půlden se řeší jako optimální přiřazení (maďarská metoda); cena zohledňuje
    * kompetence, dostupnost, preference, kontinuitu (stejný lékař celý den / další den
-   * na JIP) a rovnoměrné rozložení během měsíce.
+   * na JIP) a rovnoměrné rozložení během měsíce. Váhy: WEIGHTS.
    */
   function proposeDaily(ctx, opts) {
     opts = opts || {};
-    const S = ctx.S, M = ctx.M;
+    const S = ctx.S, M = ctx.M, W = WEIGHTS;
     const seed = opts.seed || 0;
-    const noise = seed ? 8 : 0;
+    const noise = seed ? W.variantNoise : 0;
+    const J = jipJunior(ctx);
     const old = M.assign || {};
     const out = {};
     // zamčené buňky převezmeme
@@ -587,35 +685,42 @@
         if (v && v.lock && v[s.half]) lockedBusy[s.half].add(v[s.half]);
       }
       const lockedOdd = new Set(dA.ODD && dA.ODD.lock ? dA.ODD.ids || [] : []);
-      const usual = { AM: new Set(), PM: new Set() };
-      for (const s of slots) if (s.kind === 'CLINIC' && s.clinic.usual) usual[s.half].add(s.clinic.usual);
+      const clinicUsual = { AM: new Set(), PM: new Set() };
+      for (const s of slots) if (s.kind === 'CLINIC' && s.clinic.usual && !isClosed(dA, s)) clinicUsual[s.half].add(s.clinic.usual);
 
       const slotCost = (s, e, h, other, pass) => {
         if (!canDo(e, s)) return BIG;
+        if (slotBlockers(ctx, e, c, s).length) return BIG; // Konz 1 v den služby, JIP mladší měsíce jinde
         if (s.group === 'JIP' && lockedOdd.has(e.id)) return BIG;
-        let cost = 10;
+        let cost = W.base;
         const pref = e.pref || '';
+        const usual = usualOf(ctx, s);
         if (s.kind === 'CLINIC') {
-          if (s.clinic.usual === e.id) cost -= 50;
-          cost += 3 * (cnt.CLINIC[e.id] || 0);
-        } else if (s.group === 'JIP') {
-          if (pref === 'JIP') cost -= 30; else if (pref) cost += 15;
-          if (prevJip.has(e.id)) cost -= 20;
-          if (prevSlot.has(e.id + '|' + s.key)) cost -= 8;
-          if (pref !== 'JIP') cost += 0.5 * (cnt.JIP[e.id] || 0); // stálé lékaře JIP nevyrovnáváme
+          // bez obvyklého lékaře zůstane ambulance neobsazená (není-li povolen zástup)
+          if (usual === e.id) cost += W.clinicUsual;
+          else if (!S.clinicSubstitute) return BIG;
+          cost += W.clinicCount * (cnt.CLINIC[e.id] || 0);
         } else {
-          if (pref === 'KONZ') cost -= 30; else if (pref) cost += 15;
-          if (prevSlot.has(e.id + '|' + s.key)) cost += 2;
-          cost += 4 * (cnt.KONZ[e.id] || 0);
+          if (usual === e.id) cost += e.id === J ? W.juniorUsual : W.posUsual;
+          if (s.group === 'JIP') {
+            if (pref === 'JIP') cost += W.prefMatch; else if (pref) cost += W.prefOther;
+            if (s.pos.usual === JUNIOR && usual !== e.id && hasComp(e, 'JIP_ML') && !hasComp(e, 'JIP_ST')) cost += W.juniorComp;
+            if (prevJip.has(e.id)) cost += W.jipContinuity;
+            if (prevSlot.has(e.id + '|' + s.key)) cost += W.jipSameSlot;
+            if (pref !== 'JIP') cost += W.jipCount * (cnt.JIP[e.id] || 0); // stálé lékaře JIP nevyrovnáváme
+          } else {
+            if (pref === 'KONZ') cost += W.prefMatch; else if (pref) cost += W.prefOther;
+            if (prevSlot.has(e.id + '|' + s.key)) cost += W.konzSameSlot;
+            cost += W.konzCount * (cnt.KONZ[e.id] || 0);
+          }
         }
         if (other) {
           const os = other.byPerson[e.id];
-          if (os === s.key) cost -= 40; // stejné místo celý den
-          else if (os && s.kind === 'POS') cost += 15; // druhý půlden jinde → rozdělení
+          if (os === s.key) cost += W.sameAllDay;
+          else if (os && s.kind === 'POS') cost += W.splitDay;
         } else if (pass === 0 && s.kind === 'POS') {
-          if (usual[h === 'AM' ? 'PM' : 'AM'].has(e.id)) cost += 15;
+          if (clinicUsual[h === 'AM' ? 'PM' : 'AM'].has(e.id)) cost += W.clinicOtherHalf;
         }
-        if (!s.mandatory) cost += 15;
         // šum varianty: stejný pro oba půldny, aby se místo zbytečně nedělilo
         if (noise) cost += hashUnit(seed + '|' + c.day + '|' + e.id + '|' + s.key) * noise;
         return cost;
@@ -630,7 +735,7 @@
         const cost = rows.map((s, i) => {
           const row = new Array(nP + nR);
           for (let j = 0; j < nP; j++) row[j] = slotCost(s, people[j], h, other, pass);
-          for (let j = 0; j < nR; j++) row[nP + j] = j === i ? (s.mandatory ? EMPTY_MANDATORY : 0) : BIG;
+          for (let j = 0; j < nR; j++) row[nP + j] = j === i ? (s.mandatory ? EMPTY_MANDATORY : W.emptyOptional) : BIG;
           return row;
         });
         hungarian(cost).forEach((j, i) => {
@@ -659,10 +764,12 @@
         const id = v.AM || v.PM, h = v.AM ? 'PM' : 'AM';
         const e = ctx.byId[id];
         const busyThere = slots.some(s => s.half === h && dA[s.key] && dA[s.key][h] === id);
-        if (!busyThere && !lockedBusy[h].has(id) && dailyBlockers(ctx, e, c, h).length === 0) v[h] = id;
+        const slot = slots.find(s => s.key === p.id && s.half === h);
+        if (!busyThere && !lockedBusy[h].has(id) && dailyBlockers(ctx, e, c, h).length === 0 &&
+          slotBlockers(ctx, e, c, slot).length === 0) v[h] = id;
       }
 
-      // oddělení: zbývající lékaři s kompetencí, kteří ten den nejsou na JIP
+      // oddělení: zbývající lékaři s kompetencí, kteří ten den nejsou na JIP (ani JIP mladší měsíce)
       const jipIds = new Set(), busy = { AM: new Set(), PM: new Set() };
       for (const s of slots) {
         const id = dA[s.key] && dA[s.key][s.half];
@@ -671,7 +778,7 @@
         if (s.group === 'JIP') jipIds.add(id);
       }
       if (!(dA.ODD && dA.ODD.lock)) {
-        const ids = emps.filter(e => hasComp(e, 'ODD') && !jipIds.has(e.id) &&
+        const ids = emps.filter(e => hasComp(e, 'ODD') && !jipIds.has(e.id) && e.id !== J &&
           HALVES.some(h => !busy[h].has(e.id) && dailyBlockers(ctx, e, c, h).length === 0)).map(e => e.id);
         dA.ODD = { ids, lock: false };
       }
@@ -779,7 +886,9 @@
       const x = todo.splice(bi, 1)[0];
       if (!bc.length) continue;
       const near = (e, d) => [d - 2, d + 2].some(dd => sv[dd] && (sv[dd].ST === e.id || sv[dd].ML === e.id));
-      const score = e => 10 * total(e.id) + (x.c.working ? 0 : 6 * (wk[e.id] || 0)) + (near(e, x.c.day) ? 4 : 0) + rnd() * 3;
+      const SW = SERVICE_WEIGHTS;
+      const score = e => SW.perService * total(e.id) + (x.c.working ? 0 : SW.perWeekend * (wk[e.id] || 0)) +
+        (near(e, x.c.day) ? SW.nearby : 0) + rnd() * SW.random;
       bc.sort((a, b) => score(a) - score(b));
       const id = bc[0].id;
       sv[x.c.day] = sv[x.c.day] || { ST: null, ML: null };
@@ -829,15 +938,18 @@
       const used = { AM: {}, PM: {} };
       const jip = { AM: [], PM: [] };
       for (const s of slots) {
+        if (isClosed(dA, s)) continue; // zavřená ambulance se neobsazuje
         const v = dA[s.key] || {};
         const id = v[s.half];
         const L = slotTitle(s);
         if (!id) {
-          if (s.mandatory) {
+          if (s.kind === 'CLINIC') {
+            // neobsazená ambulance není chyba – v rozpisu se zapíše „neobsazeno“
             let msg = L + ': neobsazeno';
-            if (s.kind === 'CLINIC' && !anyComp(clinicComp(s.clinic.name))) msg += ' – nikdo nemá kompetenci „' + s.clinic.name + '“ (Nastavení)';
-            add(d, s.key, s.half, 'error', msg);
-          }
+            if (!anyComp(clinicComp(s.clinic.name))) msg += ' – nikdo nemá kompetenci „' + s.clinic.name + '“ (Nastavení)';
+            else if (!s.clinic.usual && !S.clinicSubstitute) msg += ' – ambulance nemá obvyklého lékaře (Nastavení)';
+            add(d, s.key, s.half, 'warn', msg);
+          } else if (s.mandatory) add(d, s.key, s.half, 'error', L + ': neobsazeno');
           continue;
         }
         const e = ctx.byId[id];
@@ -846,8 +958,19 @@
         for (const b of dailyBlockers(ctx, e, c, s.half)) {
           add(d, s.key, s.half, b === 'v tento den nepracuje' ? 'warn' : 'error', L + ': ' + e.abbr + ' – ' + b, id);
         }
+        for (const b of slotBlockers(ctx, e, c, s)) add(d, s.key, s.half, 'error', L + ': ' + e.abbr + ' – ' + b, id);
         (used[s.half][id] = used[s.half][id] || []).push(s);
         if (s.group === 'JIP') jip[s.half].push(e);
+      }
+      // JIP mladší měsíce: je-li k dispozici, patří na svou pozici (JIP 3)
+      const J = jipJunior(ctx);
+      const jp = juniorPositions(S);
+      if (J && jp.length) {
+        const eJ = ctx.byId[J];
+        for (const h of HALVES) {
+          if (used[h][J] || dailyBlockers(ctx, eJ, c, h).length) continue;
+          add(d, jp[0].id, h, 'warn', 'JIP mladší měsíce ' + eJ.abbr + ' je volný, ale není na ' + juniorLabel(S) + ' (' + HALF_LABEL[h] + ')', J);
+        }
       }
       for (const h of HALVES) {
         for (const id in used[h]) {
@@ -870,6 +993,7 @@
         const e = ctx.byId[id];
         if (!e) { add(d, 'ODD', null, 'error', 'Oddělení: neznámý zaměstnanec'); continue; }
         if (jipIds.has(id)) add(d, 'ODD', null, 'error', 'Oddělení: ' + e.abbr + ' má ten den JIP', id);
+        else if (id === J) add(d, 'ODD', null, 'error', 'Oddělení: ' + e.abbr + ' je JIP mladší měsíce – smí jen na ' + juniorLabel(S), id);
         if (!hasComp(e, 'ODD')) add(d, 'ODD', null, 'warn', 'Oddělení: ' + e.abbr + ' nemá kompetenci', id);
         const blk = HALVES.map(h => dailyBlockers(ctx, e, c, h));
         if (blk[0].length && blk[1].length) add(d, 'ODD', null, 'error', 'Oddělení: ' + e.abbr + ' – ' + blk[0].join(', '), id);
@@ -1002,24 +1126,33 @@
     return cols;
   }
 
-  function posText(ctx, v) {
+  /**
+   * Text buňky pozice. Celý den stejný lékař = jedna zkratka. Jinak podle mode:
+   * 'lines' = „Erb\nMuš“ (nahoře dopoledne, dole odpoledne), 'slash' = „Erb/Muš“.
+   */
+  function posText(ctx, v, mode) {
     if (!v) return '';
     const a = v.AM, p = v.PM;
     if (!a && !p) return '';
     if (a === p) return abbrOf(ctx, a);
-    return (a ? abbrOf(ctx, a) : '–') + '/' + (p ? abbrOf(ctx, p) : '–');
+    return (a ? abbrOf(ctx, a) : '–') + (mode === 'lines' ? '\n' : '/') + (p ? abbrOf(ctx, p) : '–');
   }
 
   /** Sloupce a řádky výstupní tabulky (stejné pro obrazovku, tisk i export). */
   function rosterModel(ctx, problems) {
     const S = ctx.S, M = ctx.M;
+    const hv = S.halfView || 'lines';
     const cols = [
       { key: 'DATE', label: 'Datum', kind: 'DATE' },
       { key: 'DOW', label: 'Den', kind: 'DOW' },
       { key: 'S:ST', label: 'Služba ST', kind: 'SVC', type: 'ST' },
       { key: 'S:ML', label: 'Služba ML', kind: 'SVC', type: 'ML' },
     ];
-    for (const p of S.positions) cols.push({ key: p.id, label: p.label, kind: 'POS', pos: p, group: posGroup(p) });
+    for (const p of S.positions) {
+      if (hv === 'cols') {
+        for (const h of HALVES) cols.push({ key: p.id + '|' + h, label: p.label + ' ' + HALF_LABEL[h], kind: 'POS', pos: p, group: posGroup(p), half: h });
+      } else cols.push({ key: p.id, label: p.label, kind: 'POS', pos: p, group: posGroup(p) });
+    }
     if (S.showOdd) cols.push({ key: 'ODD', label: 'Oddělení', kind: 'ODD' });
     for (const cc of clinicColumns(S)) cols.push(Object.assign({ kind: 'CLIN' }, cc));
     cols.push({ key: 'NOTE', label: 'Stáže, dovolená', kind: 'NOTE' });
@@ -1038,17 +1171,28 @@
       const sv = (M.services && M.services[d]) || {};
       const cells = {};
       for (const col of cols) {
-        let text = '', probs = [], locked = false, na = false;
+        let text = '', probs = [], locked = false, na = false, closed = false, vacant = false;
         switch (col.kind) {
           case 'DATE': text = String(d).padStart(2, '0') + '.' + String(M.month).padStart(2, '0') + '.'; probs = get(d, ''); break;
           case 'DOW': text = c.dowName; break;
-          case 'SVC': text = sv[col.type] ? fullName(ctx.byId[sv[col.type]]) || ('?' + sv[col.type]) : ''; probs = get(d, col.key); break;
-          case 'POS':
-            if (!c.working) { na = true; break; }
-            text = posText(ctx, dA[col.key]);
-            locked = !!(dA[col.key] && dA[col.key].lock);
-            probs = get(d, col.key).concat(col.group === 'JIP' ? get(d, 'JIP') : []);
+          case 'SVC': {
+            // jen příjmení (bez „Dr.“) – úspora místa v tisku i exportu
+            const id = sv[col.type];
+            text = id ? (ctx.byId[id] ? ctx.byId[id].surname : '?' + id) : '';
+            probs = get(d, col.key);
             break;
+          }
+          case 'POS': {
+            if (!c.working) { na = true; break; }
+            const v = dA[col.pos.id];
+            locked = !!(v && v.lock);
+            probs = get(d, col.pos.id).concat(col.group === 'JIP' ? get(d, 'JIP') : []);
+            if (col.half) {
+              text = v && v[col.half] ? abbrOf(ctx, v[col.half]) : '';
+              probs = probs.filter(p => !p.half || p.half === col.half);
+            } else text = posText(ctx, v, hv);
+            break;
+          }
           case 'ODD':
             if (!c.working) { na = true; break; }
             text = ((dA.ODD && dA.ODD.ids) || []).map(id => abbrOf(ctx, id)).join(', ');
@@ -1058,8 +1202,12 @@
           case 'CLIN': {
             const slots = c.working ? daySlots(ctx, c).filter(s => s.kind === 'CLINIC' && s.clinic.name === col.name && s.half === col.half) : [];
             if (!slots.length) { na = true; break; }
-            text = slots.map(s => abbrOf(ctx, dA[s.key] && dA[s.key][s.half]) || '').filter(Boolean).join(', ');
-            locked = slots.some(s => dA[s.key] && dA[s.key].lock);
+            if (slots.every(s => isClosed(dA, s))) { text = 'zavřeno'; closed = true; }
+            else {
+              text = slots.map(s => abbrOf(ctx, dA[s.key] && dA[s.key][s.half]) || '').filter(Boolean).join(', ');
+              if (!text) { text = 'neobsazeno'; vacant = true; }
+            }
+            locked = slots.some(s => dA[s.key] && dA[s.key].lock && !dA[s.key].closed);
             for (const s of slots) probs = probs.concat(get(d, s.key));
             col.slotsByDay = col.slotsByDay || {};
             col.slotsByDay[d] = slots;
@@ -1068,7 +1216,7 @@
           case 'NOTE': text = noteText(ctx, summary, d); break;
         }
         const sev = probs.some(p => p.sev === 'error') ? 'error' : (probs.length ? 'warn' : null);
-        cells[col.key] = { text, sev, msgs: probs.map(p => p.msg), locked, na };
+        cells[col.key] = { text, sev, msgs: probs.map(p => p.msg), locked, na, closed, vacant };
       }
       return { c, cells };
     });
@@ -1077,7 +1225,8 @@
 
   return {
     MONTHS, DOW, ISO_DOW_LABEL, HALVES, HALF_LABEL, HALF_WORD, SERVICE_TYPES, SERVICE_LABEL,
-    BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS,
+    BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS, JUNIOR, HALF_VIEWS, WEIGHTS, SERVICE_WEIGHTS,
+    isClosed, jipJunior, juniorPositions, juniorLabel, usualOf, hasServiceOn, slotBlockers,
     clone, norm, normName, slug, mulberry32,
     daysInMonth, nextMonth, prevMonth, monthKey, monthTitle, easterSunday, czechHolidays, buildCalendar,
     fullName, hasComp, clinicComp, worksOn, isActive, buildMatcher, makeAbbr, newEmployee,

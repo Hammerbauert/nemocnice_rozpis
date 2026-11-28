@@ -58,7 +58,12 @@ def main(shots_dir=None):
         m.set_window_rect(width=1500, height=1000)
         url = (ROOT / "Rozpis.html").as_uri()
         m.navigate(url)
-        m.execute_script("window.wrappedJSObject.localStorage.clear();")
+        # vymazat data; zákaz zápisu, aby je stránka při odchodu znovu neuložila (test 1. spuštění)
+        m.execute_script("""
+            const s = document.createElement('script');
+            s.textContent = 'Storage.prototype.setItem = function () {}; localStorage.clear();';
+            document.body.appendChild(s);
+        """)
         m.navigate(url)
         m.execute_script("""
             const s = document.createElement('script');

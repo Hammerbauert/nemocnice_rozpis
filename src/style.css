@@ -54,6 +54,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pill.bad { background: var(--err-soft); color: var(--err); }
 .pill.meh { background: var(--warn-soft); color: var(--warn); }
 .pill.neutral { background: #3a4458; color: #d9dfea; cursor: default; font-weight: 500; }
+.backup-bar { display: flex; gap: 6px; }
+.backup-bar button {
+  background: transparent; border: 1px solid #4b566b; color: #fff;
+  border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 13px;
+}
+.backup-bar button:hover { background: #2c3546; }
 
 /* ---------- obsah ---------- */
 main { padding: 16px; }
@@ -139,7 +145,7 @@ thead .sticky-col { z-index: 3; }
 .roster { font-size: 13px; }
 .roster td { text-align: center; white-space: nowrap; cursor: pointer; min-width: 52px; position: relative; }
 .roster td.c-DATE, .roster td.c-DOW { cursor: default; }
-.roster td.c-SVC { min-width: 120px; }
+.roster td.c-SVC { min-width: 100px; }
 .roster td.c-ODD { white-space: normal; min-width: 130px; max-width: 220px; font-size: 12px; }
 .roster td.c-NOTE { text-align: left; white-space: normal; min-width: 260px; max-width: 420px; font-size: 12px; }
 .roster thead th { white-space: normal; min-width: 52px; }
@@ -147,6 +153,12 @@ thead .sticky-col { z-index: 3; }
 .roster tr.off td.na { background: var(--off); }
 .roster td.err { background: var(--err-soft); box-shadow: inset 0 0 0 2px var(--err); }
 .roster td.warn { background: var(--warn-soft); }
+.roster td.halves { padding: 0; line-height: 1.15; }
+.roster td.halves > div { padding: 1px 6px; }
+.roster td.halves > div + div { border-top: 1px dashed var(--line-strong); }
+.roster td.closed, .roster td.vacant { color: var(--muted); font-style: italic; font-size: 11px; }
+.toolbar .junior { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
+.toolbar .junior select { font-weight: 400; }
 .roster td.locked::after {
   content: ""; position: absolute; top: 0; right: 0;
   border-style: solid; border-width: 0 8px 8px 0; border-color: transparent var(--accent) transparent transparent;
@@ -179,6 +191,9 @@ thead .sticky-col { z-index: 3; }
 .emp-grid tr.inactive td { opacity: .55; }
 .wd { display: inline-flex; gap: 2px; }
 .wd label { display: inline-flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--muted); }
+.pos-grid th { white-space: normal !important; }
+.pos-grid input[type=text] { width: 90px; }
+.pos-grid select { max-width: 170px; }
 .form-grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; }
 .form-grid input[type=number] { width: 80px; }
 .help h3 { margin: 16px 0 6px; font-size: 15px; }
@@ -230,5 +245,9 @@ dialog::backdrop { background: rgba(20, 25, 35, .45); }
   .roster tr.off td.na { background: #d9d9d9 !important; }
   .roster td.locked::after { display: none; }
   .roster td.c-NOTE { max-width: none; font-size: 7pt; }
+  .roster td.halves > div { padding: 0 3pt; }
+  .roster td.halves > div + div { border-top: 0.5pt dashed #000; }
+  .roster td.closed, .roster td.vacant { color: #444; font-size: 7pt; }
+  .print-note { font-size: 7.5pt; font-style: italic; margin: 1mm 0 0; }
   .roster th.c-NOTE { width: 24%; min-width: 55mm !important; }
 }

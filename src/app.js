@@ -35,6 +35,8 @@
   const today = new Date();
   const defMonth = C.nextMonth(today.getFullYear(), today.getMonth() + 1);
   const uiSaved = lsGet(KEY_UI) || {};
+  // první spuštění v tomto prohlížeči → nabídnout načtení zálohy
+  const firstRun = lsGet(KEY_SETTINGS) == null && !lsKeys().some(k => k.indexOf(KEY_MONTH) === 0);
   const state = {
     S: C.normalizeSettings(lsGet(KEY_SETTINGS) || C.defaultSettings()),
     tab: uiSaved.tab || 'abs',
@@ -184,9 +186,41 @@
   }
   $('#prevMonth').addEventListener('click', () => changeMonth(-1));
   $('#nextMonth').addEventListener('click', () => changeMonth(1));
-  // soubor upuštěný mimo zónu nesmí prohlížeč „otevřít“ místo aplikace
+  $('#saveBackup').addEventListener('click', () => exportBackup(true));
+  $('#loadBackup').addEventListener('click', () => pickBackup());
+  // soubor upuštěný kamkoli do okna: .json = záloha, .xlsx = nepřítomnosti
+  // (bez toho by ho prohlížeč „otevřel“ místo aplikace)
   window.addEventListener('dragover', e => e.preventDefault());
-  window.addEventListener('drop', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (f) openFile(f);
+  });
+
+  const backupInput = h('input', {
+    type: 'file', accept: '.json,application/json', style: { display: 'none' },
+    onchange: e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; },
+  });
+  document.body.append(backupInput);
+  function pickBackup() { backupInput.click(); }
+
+  function openFile(f) {
+    const n = f.name.toLowerCase();
+    if (n.endsWith('.json')) return importBackup(f);
+    if (n.endsWith('.xlsx')) { if (state.tab !== 'abs') setTab('abs'); return loadWorkbookFile(f); }
+    else toast('Soubor „' + f.name + '“ neznám. Přetáhněte zálohu (.json) nebo tabulku nepřítomností (.xlsx).', 'warn', 6000);
+  }
+
+  function welcome() {
+    openDialog('Vítejte v aplikaci Rozpis', [
+      h('p', null, 'V tomto prohlížeči zatím nejsou žádná data.'),
+      h('p', null, 'Máte zálohu (soubor .json z tlačítka „Uložit zálohu“)? Načtěte ji. Obnoví nastavení (zaměstnance, kompetence, ambulance) i rozpracované měsíce.'),
+      h('p', { class: 'muted' }, 'Bez zálohy začnete s ukázkovým nastavením a upravíte ho v záložce Nastavení. Zálohu lze načíst kdykoli tlačítkem „Načíst zálohu“ nahoře nebo přetažením souboru .json do okna.'),
+    ], [
+      { label: 'Načíst zálohu ze souboru…', primary: true, onclick: pickBackup },
+      { label: 'Začít s ukázkovým nastavením' },
+    ]);
+  }
 
   // ============================================================ načítání xlsx
   async function loadWorkbookFile(file) {
@@ -319,7 +353,7 @@
       h('div', { class: 'muted' }, 'Tabulka nepřítomností stažená z Google disku: Soubor → Stáhnout → Microsoft Excel (.xlsx)'));
     ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-    drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadWorkbookFile(f); });
+    drop.addEventListener('drop', e => { e.stopPropagation(); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
 
     const urlIn = h('input', { type: 'text', class: 'grow', placeholder: 'https://docs.google.com/spreadsheets/d/…', value: S.googleUrl || '' });
     const sheetIn = h('input', { type: 'text', class: 'w-sm', value: (M.source && M.source.kind === 'google' && M.source.sheet) || C.guessSheetName(M.year, M.month), title: 'Název listu v Google tabulce' });
@@ -553,7 +587,14 @@
     const model = C.rosterModel(c, problems);
 
     const nSvc = Object.values(M.services).filter(s => s && (s.ST || s.ML)).length;
+    const jp = C.juniorPositions(S);
+    const juniorOpts = S.employees.filter(e => (C.isActive(e) && C.hasComp(e, 'JIP_ML')) || e.id === M.jipJunior)
+      .map(e => ({ value: e.id, label: e.surname + ' (' + e.abbr + ')' }));
     out.append(h('div', { class: 'toolbar no-print' },
+      h('label', { class: 'junior', title: 'Lékař s kompetencí JIP mladší, který je tento měsíc pevně na ' + C.juniorLabel(S) + '. Návrh ho tam dá, kdykoli může, a jinam ho nedá.' },
+        'JIP mladší měsíce' + (jp.length ? ' (' + C.juniorLabel(S) + ')' : '') + ':',
+        selectEl(juniorOpts, M.jipJunior || '', v => { M.jipJunior = v || null; save(); render(); }, '— nevybráno —')),
+      h('span', { class: 'sep' }),
       btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech. Ručně nastavené buňky (modrý roh) zůstanou.'),
       btn('Jiná varianta', () => propose((M.seed || 0) + 1), '', 'Jiný návrh se stejnými pravidly'),
       btn('Vymazat neuzamčené', () => { clearAssign(false); }, '', 'Smaže automaticky navržené buňky, ručně nastavené ponechá'),
@@ -594,18 +635,26 @@
         if (cell.na) cls.push('na');
         if (cell.sev === 'error') cls.push('err'); else if (cell.sev === 'warn') cls.push('warn');
         if (cell.locked) cls.push('locked');
+        if (cell.closed) cls.push('closed');
+        if (cell.vacant) cls.push('vacant');
+        // dopoledne / odpoledne pod sebou
+        const parts = cell.text.split('\n');
+        if (parts.length > 1) cls.push('halves');
         tr.append(h('td', {
           class: cls.join(' '), title: cell.msgs.length ? cell.msgs.join('\n') : null,
           onclick: () => openCellEditor(col, r),
-        }, cell.text));
+        }, parts.length > 1 ? parts.map(t => h('div', null, t)) : cell.text));
       }
       tbody.append(tr);
     }
+    const halfNote = { lines: 'Dvě zkratky v buňce: nahoře dopoledne, dole odpoledne.', slash: '„Erb/Muš“ = dopoledne Erb, odpoledne Muš.', cols: '' }[S.halfView] || '';
     out.append(h('section', { class: 'card' },
       h('div', { class: 'print-only print-title' }, 'Služby lékařů ' + S.department),
       h('div', { class: 'print-only print-month' }, C.monthTitle(M.year, M.month)),
       h('div', { class: 'scroll' }, h('table', { class: 'grid roster' }, thead, tbody)),
-      h('p', { class: 'muted small no-print' }, 'Kliknutím na buňku ji upravíte. Modrý roh = ručně nastaveno (návrh ji nezmění). „Erb/Muš“ = dopoledne Erb, odpoledne Muš. Červeně = porušené pravidlo (podrobnosti po najetí myší).')));
+      halfNote ? h('p', { class: 'print-only print-note' }, halfNote) : null,
+      h('p', { class: 'muted small no-print' }, 'Kliknutím na buňku ji upravíte. Modrý roh = ručně nastaveno (návrh ji nezmění). ' + halfNote +
+        ' Ambulanci, která se ten den ruší, označte v jejím dialogu jako „zavřeno“. Červeně = porušené pravidlo, žlutě = upozornění (podrobnosti po najetí myší).')));
     return out;
   }
 
@@ -666,7 +715,7 @@
     for (const e of state.S.employees) {
       if (!C.isActive(e) && e.id !== value) continue;
       const comp = C.canDo(e, slot);
-      const bl = C.dailyBlockers(c, e, cd, slot.half);
+      const bl = C.dailyBlockers(c, e, cd, slot.half).concat(C.slotBlockers(c, e, cd, slot));
       const busy = slots.filter(s => s.half === slot.half && s.key !== slot.key && dA[s.key] && dA[s.key][s.half] === e.id).map(s => s.label);
       if (slot.group === 'JIP' && odd.indexOf(e.id) >= 0) busy.push('oddělení');
       const notes = bl.concat(busy.map(b => 'má ' + b));
@@ -712,11 +761,17 @@
     const dA = dayAssign(cd.day);
     const slots = C.daySlots(c, cd).filter(s => s.kind === 'CLINIC' && s.clinic.name === col.name && s.half === col.half);
     const sels = slots.map(s => ({ s, sel: candidateSelect(c, cd, s, dA[s.key] && dA[s.key][s.half]) }));
-    const locked = slots.some(s => dA[s.key] && dA[s.key].lock);
-    openDialog(col.label + ' – ' + dayTitle(cd), sels.map((x, i) => field(sels.length > 1 ? 'Lékař ' + (i + 1) : 'Lékař', x.sel)).concat([
-      h('p', { class: 'muted small' }, 'Lékař s ambulancí nemůže mít ve stejném půldni JIP, Konz ani jinou ambulanci.'),
-    ]), [
+    const closed = slots.every(s => C.isClosed(dA, s));
+    const locked = !closed && slots.some(s => dA[s.key] && dA[s.key].lock);
+    const usual = slots.map(s => s.clinic.usual && c.byId[s.clinic.usual]).filter(Boolean).map(e => e.surname);
+    openDialog(col.label + ' – ' + dayTitle(cd), (closed ? [h('div', { class: 'callout' }, 'Ambulance je tento den zavřená (zrušená). Uložením lékaře ji znovu otevřete.')] : [])
+      .concat(sels.map((x, i) => field(sels.length > 1 ? 'Lékař ' + (i + 1) : 'Lékař', x.sel)), [
+        h('p', { class: 'muted small' }, 'Obvykle: ' + (usual.length ? usual.join(', ') : 'nikdo (Nastavení → Ambulance)') +
+          '. Lékař s ambulancí nemůže mít ve stejném půldni JIP, Konz ani jinou ambulanci. „Zavřeno“ = ambulance se ten den ruší a neobsazuje.'),
+      ]), [
       { label: 'Uložit', primary: true, onclick: () => { for (const x of sels) dA[x.s.key] = { AM: null, PM: null, [x.s.half]: x.sel.value || null, lock: true }; commit(); } },
+      closed ? { label: 'Otevřít', title: 'Ambulance se koná – návrh ji znovu obsadí', onclick: () => { for (const x of sels) delete dA[x.s.key]; commit(); } }
+        : { label: 'Zavřeno', title: 'Ambulance se tento den ruší', onclick: () => { for (const x of sels) dA[x.s.key] = { AM: null, PM: null, lock: true, closed: true }; commit(); } },
       locked ? { label: 'Odemknout', onclick: () => { for (const x of sels) if (dA[x.s.key]) dA[x.s.key].lock = false; commit(); } } : null,
       { label: 'Zrušit' },
     ]);
@@ -737,6 +792,7 @@
         if (!state.oddShowAll && !C.hasComp(e, 'ODD') && !cur.has(e.id)) continue;
         const why = [];
         if (jip.has(e.id)) why.push('má JIP');
+        else if (e.id === C.jipJunior(c)) why.push('JIP mladší měsíce');
         const bl = C.HALVES.map(hh => C.dailyBlockers(c, e, cd, hh));
         if (bl[0].length && bl[1].length) why.push(bl[0].join(', '));
         if (!C.hasComp(e, 'ODD')) why.push('bez kompetence');
@@ -817,19 +873,30 @@
     const S = state.S;
     const out = h('div', { class: 'view settings' });
 
+    const usualPosOpts = [{ value: C.JUNIOR, label: '★ JIP mladší měsíce' }]
+      .concat(S.employees.map(e => ({ value: e.id, label: e.surname + ' (' + e.abbr + ')' })));
     out.append(h('div', { class: 'cols2' },
       card('Obecné', h('div', { class: 'form-grid' },
         h('span', null, 'Oddělení (nadpis rozpisu)'), bindText(S, 'department'),
         h('span', null, 'Min. lékařů na JIP (každý půlden)'), bindNumber(S, 'jipMin', 1, 6),
         h('span', null, 'Min. lékařů na oddělení'), bindNumber(S, 'oddMin', 0, 30),
-        h('span', null, 'Zobrazit sloupec Oddělení'), bindCheck(S, 'showOdd'))),
+        h('span', null, 'Zobrazit sloupec Oddělení'), bindCheck(S, 'showOdd'),
+        h('span', null, 'Dopoledne / odpoledne v rozpisu'),
+        selectEl(C.HALF_VIEWS.map(o => ({ value: o.code, label: o.label })), S.halfView, v => { S.halfView = v; save(); }))),
       card('Pozice denního provozu',
-        h('table', { class: 'grid' }, h('thead', null, h('tr', null, ['Název sloupce', 'Požadovaná kompetence', 'Povinná'].map(t => h('th', null, t)))),
+        h('div', { class: 'scroll' }, h('table', { class: 'grid pos-grid' }, h('thead', null, h('tr', null,
+          h('th', null, 'Název sloupce'), h('th', null, 'Požadovaná kompetence'), h('th', null, 'Povinná'),
+          h('th', { title: 'Lékař, kterého návrh na tuto pozici dává přednostně' }, 'Přednostně'),
+          h('th', { title: 'Pozici nesmí dostat lékař, který má ten den službu (starší nebo mladší)' }, 'Ne v den služby'))),
           h('tbody', null, S.positions.map(p => h('tr', null,
             h('td', null, bindText(p, 'label')),
             h('td', null, selectEl(C.REQ_OPTIONS.map(o => ({ value: o.code, label: o.label })), p.req, v => { p.req = v; save(); })),
-            h('td', { style: { textAlign: 'center' } }, bindCheck(p, 'mandatory')))))),
-        h('p', { class: 'muted small' }, 'Pravidlo JIP: každý půlden aspoň ' + S.jipMin + ' lékaři, z toho aspoň jeden s kompetencí JIP starší. Nepovinné místo návrh obsadí jen lékařem, který má JIP jako preferovanou pozici.'))));
+            h('td', { style: { textAlign: 'center' } }, bindCheck(p, 'mandatory')),
+            h('td', null, selectEl(usualPosOpts, p.usual || '', v => { p.usual = v || null; save(); }, '—')),
+            h('td', { style: { textAlign: 'center' } }, bindCheck(p, 'noService'))))))),
+        h('p', { class: 'muted small' }, 'Pravidlo JIP: každý půlden aspoň ' + S.jipMin + ' lékaři, z toho aspoň jeden s kompetencí JIP starší. ' +
+          'Nepovinná pozice se obsadí, kdykoli je volný lékař s kompetencí; zůstane-li prázdná, není to chyba. ' +
+          'Přednostně: lékař, kterého návrh na pozici dá, kdykoli může. „★ JIP mladší měsíce“ = lékař vybraný pro daný měsíc v záložce Rozpis; ten smí jen na tuto pozici.'))));
 
     // zaměstnanci
     const clinicNames = [];
@@ -879,11 +946,15 @@
       h('td', null, selectEl(usualOpts, a.usual || '', v => { a.usual = v || null; save(); }, '—')),
       h('td', null, btn('✕', () => { S.clinics.splice(S.clinics.indexOf(a), 1); save(); render(); }, 'small danger', 'Odstranit'))));
     out.append(card('Ambulance (pevný týdenní rozpis)',
-      h('p', { class: 'muted' }, 'Každý řádek = jedna ambulance v daný den a půlden, obsazená jedním lékařem s kompetencí stejného názvu (sloupce v tabulce zaměstnanců). Potřebuje-li ambulance dva lékaře, přidejte řádek dvakrát. „Obvykle“ = lékař, kterého návrh použije přednostně. Výchozí řádky jsou jen ukázka ze zadání.'),
+      h('p', { class: 'muted' }, 'Každý řádek = jedna ambulance v daný den a půlden, obsazená jedním lékařem s kompetencí stejného názvu (sloupce v tabulce zaměstnanců). Potřebuje-li ambulance dva lékaře, přidejte řádek dvakrát. ' +
+        '„Obvykle“ = lékař, kterého návrh na ambulanci dá. Ambulance bez obvyklého lékaře (nebo když obvyklý lékař nemůže) zůstane v rozpisu „neobsazeno“; ručně ji lze obsadit kliknutím na buňku. ' +
+        'Zrušenou ambulanci označíte v rozpisu kliknutím na buňku → „Zavřeno“.'),
       h('table', { class: 'grid' }, h('thead', null, h('tr', null, ['Ambulance', 'Den', 'Půlden', 'Obvykle', ''].map(t => h('th', null, t)))), h('tbody', null, clinicRows)),
       h('div', { class: 'row', style: { marginTop: '8px' } }, btn('+ Přidat ambulanci', () => {
         S.clinics.push({ id: 'a' + Date.now().toString(36), name: 'Nová ambulance', dow: 1, half: 'AM', usual: null }); save(); render();
-      }))));
+      })),
+      h('label', { class: 'check', style: { marginTop: '10px' } }, bindCheck(S, 'clinicSubstitute'),
+        'Když obvyklý lékař chybí nebo nemůže, navrhnout zástup (jiného lékaře s kompetencí pro ambulanci)')));
 
     // texty nepřítomností
     const labelsTa = h('textarea', { rows: 8, value: S.absenceLabels.map(l => l.from + ' = ' + l.to).join('\n'),
@@ -904,11 +975,11 @@
     // záloha
     const bkIn = h('input', { type: 'file', accept: '.json', style: { display: 'none' }, onchange: e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; } });
     out.append(card('Záloha a přenos na jiný počítač',
-      h('p', { class: 'muted' }, 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor.'),
+      h('p', { class: 'muted' }, 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor .json (tlačítka zde nebo nahoře v liště; zálohu lze také přetáhnout do okna).'),
       h('div', { class: 'row' },
         btn('Stáhnout zálohu (vše)', () => exportBackup(true), 'primary'),
         btn('Stáhnout jen nastavení', () => exportBackup(false)),
-        btn('Načíst zálohu…', () => bkIn.click()), bkIn),
+        btn('Načíst zálohu ze souboru .json…', () => bkIn.click()), bkIn),
       h('div', { class: 'row' },
         btn('Smazat data měsíce ' + C.monthTitle(state.M.year, state.M.month), () => {
           if (confirm('Smazat nepřítomnosti, služby a rozpis pro ' + C.monthTitle(state.M.year, state.M.month) + '?')) {
@@ -950,17 +1021,18 @@
 
   async function importBackup(file) {
     try {
-      const data = JSON.parse(await file.text());
-      if (!data || data.app !== 'rozpis' || !data.settings) throw new Error('není to záloha aplikace Rozpis');
+      let data;
+      try { data = JSON.parse(await file.text()); } catch (e) { throw new Error('soubor ' + file.name + ' není platný JSON'); }
+      if (!data || data.app !== 'rozpis' || !data.settings) throw new Error('soubor ' + file.name + ' není záloha aplikace Rozpis');
       const n = Object.keys(data.months || {}).length;
-      if (!confirm('Načíst zálohu z ' + fmtDateTime(data.exported) + '? Přepíše nastavení' + (n ? ' a ' + n + ' uložených měsíců' : '') + '.')) return;
+      if (!confirm('Načíst zálohu ' + file.name + ' z ' + fmtDateTime(data.exported) + '? Přepíše nastavení' + (n ? ' a ' + n + ' ' + plural(n, 'uložený měsíc', 'uložené měsíce', 'uložených měsíců') : '') + ' v tomto prohlížeči.')) return;
       state.S = C.normalizeSettings(data.settings);
       for (const k in data.months || {}) lsSet(KEY_MONTH + k, data.months[k]);
       lsSet(KEY_SETTINGS, state.S);
       state.M = loadMonth(state.M.year, state.M.month);
       render();
-      toast('Záloha načtena', 'ok');
-    } catch (e) { toast('Zálohu nelze načíst: ' + e.message, 'error'); }
+      toast('Záloha načtena: nastavení' + (n ? ' + ' + n + ' ' + plural(n, 'měsíc', 'měsíce', 'měsíců') : ''), 'ok');
+    } catch (e) { toast('Zálohu nelze načíst: ' + e.message, 'error', 9000); }
   }
 
   // ============================================================ nápověda
@@ -971,20 +1043,23 @@
         li('Nahoře vyberte měsíc (◀ ▶).'),
         li('Záložka 1 Nepřítomnosti: přetáhněte tabulku nepřítomností (.xlsx stažený z Google disku) nebo zadejte odkaz na Google tabulku. List pro daný měsíc se najde sám. Kliknutím na buňku lze nepřítomnost upravit (např. jen dopoledne).'),
         li('Záložka 2 Služby: vložte služby starší/mladší zkopírované z tabulky služeb (Ctrl+C → Ctrl+V), nebo je vyberte ručně. Konflikty se ukážou hned.'),
-        li('Záložka 3 Rozpis: „Navrhnout denní provoz“ obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše.'),
+        li('Záložka 3 Rozpis: vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“. Návrh obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše. Zrušenou ambulanci označte v jejím dialogu jako „Zavřeno“.'),
         li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“.')),
       h('h3', null, 'Pravidla, která aplikace hlídá'),
       h('ul', null,
         li('Každý den služba starší i mladší, každá lékařem s odpovídající kompetencí; nikdo nemá obě služby v jednom dni.'),
         li('Den po službě nemá lékař žádnou pozici (ani další službu). Služba posledního dne minulého měsíce se bere ze záložky Služby.'),
         li('Nepřítomný lékař (dovolená, kurz, …) nedostane nic; nepřítomnost jen dopoledne/odpoledne blokuje jen ten půlden.'),
-        li('JIP: každý půlden aspoň ' + state.S.jipMin + ' lékaři, z toho aspoň jeden s kompetencí JIP starší.'),
-        li('Konz 1 a Konz 2 jsou obsazené vždy; ambulance podle týdenního rozpisu (dopoledne/odpoledne).'),
+        li('JIP: každý půlden aspoň ' + state.S.jipMin + ' lékaři, z toho aspoň jeden s kompetencí JIP starší. Pokud to jde, obsadí se všechny pozice JIP.'),
+        li('JIP mladší měsíce (vybírá se v záložce Rozpis) je na ' + C.juniorLabel(state.S) + ', kdykoli může, a jinou pozici ani oddělení nedostane.'),
+        li('Přednostní lékaři pozic (Nastavení → Pozice), např. Ei na JIP 1 a Fia na JIP 2.'),
+        li('Konz 1 a Konz 2 jsou obsazené vždy. ' + (state.S.positions.filter(p => p.noService).map(p => p.label).join(', ') || 'Žádnou pozici') + ' nesmí mít lékař, který má ten den službu.'),
+        li('Ambulance podle týdenního rozpisu (dopoledne/odpoledne). Návrh na ni dá obvyklého lékaře; bez něj zůstane „neobsazeno“ (upozornění, ne chyba). Zrušená ambulance = „zavřeno“.'),
         li('V době ambulance nemůže lékař dělat JIP, Konz ani jinou ambulanci; nikdo nemá dvě pozice ve stejném půldni.'),
         li('Na oddělení nesmí být lékař, který má ten den JIP.'),
         li('O víkendech a svátcích se obsazují jen služby.')),
-      h('h3', null, 'Ukládání'),
-      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač nebo zálohu: Nastavení → Stáhnout zálohu. Tabulky na Google disku aplikace nikdy nemění.')));
+      h('h3', null, 'Ukládání a záloha'),
+      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač: tlačítko „Uložit zálohu“ nahoře stáhne soubor .json, „Načíst zálohu“ ho obnoví (soubor lze také přetáhnout do okna). Tabulky na Google disku aplikace nikdy nemění.')));
   }
 
   // ================================================================= export
@@ -1013,8 +1088,8 @@
     const ncol = model.cols.length;
 
     const ws = wb.addWorksheet('Rozpis', { views: [{ state: 'frozen', ySplit: 4 }] });
-    const widths = { DATE: 7.5, DOW: 5, SVC: 16, POS: 9, ODD: 20, CLIN: 9.5, NOTE: 44 };
-    ws.columns = model.cols.map(col => ({ width: widths[col.kind] || 10 }));
+    const widths = { DATE: 7.5, DOW: 5, SVC: 13, POS: 8, ODD: 20, CLIN: 10, NOTE: 44 };
+    ws.columns = model.cols.map(col => ({ width: col.kind === 'POS' && col.half ? 6.5 : (widths[col.kind] || 10) }));
     ws.mergeCells(1, 1, 1, ncol);
     const title = ws.getCell(1, 1);
     title.value = 'Služby lékařů ' + S.department;
@@ -1037,20 +1112,31 @@
       cell.border = border;
     });
     hr.height = 30;
+    let anyTwoLines = false;
     model.rows.forEach((r, ri) => {
       const row = ws.getRow(5 + ri);
+      let twoLines = false;
       model.cols.forEach((col, i) => {
         const v = r.cells[col.key];
         const cell = row.getCell(i + 1);
         cell.value = v.text || null;
         cell.border = border;
-        const wrap = col.kind === 'NOTE' || col.kind === 'ODD';
+        const lines = v.text.indexOf('\n') >= 0;
+        if (lines) twoLines = true;
+        const wrap = col.kind === 'NOTE' || col.kind === 'ODD' || lines;
         cell.alignment = { horizontal: col.kind === 'NOTE' ? 'left' : 'center', vertical: 'middle', wrapText: wrap };
         cell.font = { bold: !r.c.working && (col.kind === 'DATE' || col.kind === 'DOW' || col.kind === 'SVC'), size: col.kind === 'NOTE' ? 9 : 11 };
+        if (v.closed || v.vacant) cell.font = { italic: true, size: 9, color: { argb: 'FF666666' } };
         if (!r.c.working) cell.fill = solid('FFD9D9D9');
         else if (v.na) cell.fill = solid('FFF2F2F2');
       });
+      if (twoLines) { row.height = 28; anyTwoLines = true; }
     });
+    if (anyTwoLines) {
+      const note = ws.getCell(5 + model.rows.length + 1, 1);
+      note.value = 'Dvě zkratky v buňce: nahoře dopoledne, dole odpoledne.';
+      note.font = { italic: true, size: 9 };
+    }
     ws.pageSetup = {
       paperSize: 9, orientation: ncol > 11 ? 'landscape' : 'portrait',
       fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true,
@@ -1067,7 +1153,7 @@
     h2.height = 32;
     S.employees.forEach((e, i) => {
       const s = st[e.id];
-      const vals = [C.fullName(e), s.ST, s.ML, s.WE, s.JIP, s.KONZ, s.CLIN, s.ODD, s.ABS, s.POST];
+      const vals = [e.surname, s.ST, s.ML, s.WE, s.JIP, s.KONZ, s.CLIN, s.ODD, s.ABS, s.POST];
       const row = ws2.getRow(2 + i);
       vals.forEach((v, j) => { const cell = row.getCell(j + 1); cell.value = j === 0 ? v : (v || null); cell.border = border; if (j) cell.alignment = { horizontal: 'center' }; });
     });
@@ -1097,6 +1183,7 @@
   // ========================================================= pro testování
   window.RozpisApp = {
     state, render, ctx, buildWorkbook, importServicesText, importServicesFile, propose, setTab, loadFromGoogle,
+    importBackup, openFile, firstRun,
     loadWorkbookBuffer: async (buf, name) => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(buf);
@@ -1107,4 +1194,5 @@
   };
 
   render();
+  if (firstRun) welcome();
 })();

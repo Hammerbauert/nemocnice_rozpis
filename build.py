@@ -33,7 +33,7 @@ def main():
     html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', inline_style, html)
     html = re.sub(r'<script src="([^"]+)"></script>', inline_script, html)
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    html = html.replace("<head>", f"<head>\n<!-- Rozpis služeb – sestaveno {stamp} z adresáře src/ (needitovat, upravujte src/ a spusťte build.py) -->", 1)
+    html = html.replace("<head>", f"<head>\n<!-- Rozpis služeb – sestaveno {stamp} z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).\n     Dlouhý blok na konci souboru je knihovna ExcelJS pro práci se soubory .xlsx. -->", 1)
     OUT.write_text(html, encoding="utf-8")
     print(f"Hotovo: {OUT} ({OUT.stat().st_size // 1024} kB)")
 

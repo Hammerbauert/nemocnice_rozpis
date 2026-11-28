@@ -10,6 +10,13 @@
   window.addEventListener('error', e => errors.push(String(e.message)));
   const check = (cond, msg) => log.push((cond ? 'ok   ' : 'FAIL ') + msg);
   try {
+    // první spuštění: nabídka načtení zálohy
+    const dlg = document.querySelector('#dlg');
+    check(R.firstRun && dlg.open && dlg.textContent.indexOf('Načíst zálohu ze souboru') >= 0, 'první spuštění: nabídka načtení zálohy');
+    [...dlg.querySelectorAll('.dlg-actions button')].find(b => b.textContent === 'Začít s ukázkovým nastavením').click();
+    check(!dlg.open, 'nabídka zavřena');
+    check(!!document.querySelector('#loadBackup') && !!document.querySelector('#saveBackup'), 'tlačítka zálohy v horní liště');
+
     // nastavit listopad 2026
     for (let i = 0; i < 40 && !(R.state.M.year === 2026 && R.state.M.month === 11); i++) {
       R.changeMonth(R.state.M.year * 12 + R.state.M.month > 2026 * 12 + 11 ? -1 : 1);
@@ -40,7 +47,7 @@
     check(ws.getCell(1, 1).value === 'Služby lékařů NEUROLOGIE', 'export: titulek');
     check(ws.getCell(2, 1).value === 'listopad' && ws.getCell(2, 3).value === 2026, 'export: měsíc a rok');
     check(ws.getCell(4, 3).value === 'Služba ST', 'export: záhlaví');
-    check(ws.getCell(5, 3).value === 'Dr. Fialová' && ws.getCell(5, 4).value === 'Dr. Mušinská', 'export: 1. 11. služby');
+    check(ws.getCell(5, 3).value === 'Fialová' && ws.getCell(5, 4).value === 'Mušinská', 'export: 1. 11. služby bez „Dr.“');
     check(ws.getCell(5, 1).fill && ws.getCell(5, 1).fill.fgColor.argb === 'FFD9D9D9', 'export: víkend šedě');
     const lastCol = ws.getRow(4).cellCount;
     check(ws.getCell(4, lastCol).value === 'Stáže, dovolená', 'export: poslední sloupec');
@@ -57,7 +64,6 @@
     const col = name => [...document.querySelectorAll('.roster thead th')].findIndex(th => th.textContent === name);
     const k1 = col('Konz 1');
     document.querySelector('#r-2').children[k1].click();
-    const dlg = document.querySelector('#dlg');
     check(dlg.open, 'dialog editace se otevřel');
     const sels = dlg.querySelectorAll('select');
     sels[0].value = 'erbertova'; sels[0].dispatchEvent(new Event('change'));
@@ -67,10 +73,28 @@
     [...dlg.querySelectorAll('.dlg-actions button')].find(b => b.textContent === 'Uložit').click();
     const v = R.state.M.assign[2].K1;
     check(v.AM === 'erbertova' && v.PM === 'hajkova' && v.lock && !dlg.open, 'ruční úprava uložena a zamčena');
-    check(document.querySelector('#r-2').children[k1].textContent === 'Erb/Háj', 'zobrazení „Erb/Háj“');
+    const k1cell = document.querySelector('#r-2').children[k1];
+    check(k1cell.classList.contains('halves') && [...k1cell.children].map(d => d.textContent).join('|') === 'Erb|Háj', 'zobrazení Erb nad Háj');
     R.propose(1);
     check(R.state.M.assign[2].K1.AM === 'erbertova' && R.state.M.seed === 1, 'jiná varianta zachovala ruční úpravu');
     check(C.checkMonth(R.ctx()).filter(p => p.sev === 'error' && !(p.key || '').startsWith('C:')).length === 0, 'varianta 1 bez chyb mimo ambulance');
+
+    // JIP mladší měsíce z lišty rozpisu
+    const jsel = document.querySelector('.toolbar .junior select');
+    jsel.value = 'musinska'; jsel.dispatchEvent(new Event('change'));
+    check(R.state.M.jipJunior === 'musinska', 'JIP mladší měsíce vybrán');
+    R.propose(0);
+    check(R.state.M.assign[3].JIP3.AM === 'musinska' && R.state.M.assign[4].JIP3.PM === 'musinska', 'Muš na JIP 3');
+    check(C.checkMonth(R.ctx()).filter(p => p.sev === 'error' && !(p.key || '').startsWith('S:')).length === 0, 'návrh s JIP mladším bez chyb');
+
+    // ambulance: neobsazeno → zavřeno přes dialog
+    const sono = col('Sono dop.');
+    check(document.querySelector('#r-2').children[sono].textContent === 'neobsazeno', 'ambulance bez lékaře: „neobsazeno“');
+    document.querySelector('#r-2').children[sono].click();
+    [...dlg.querySelectorAll('.dlg-actions button')].find(b => b.textContent === 'Zavřeno').click();
+    check(document.querySelector('#r-2').children[sono].textContent === 'zavřeno' && R.state.M.assign[2]['C:a1'].closed, 'ambulance zavřena');
+    R.propose(2);
+    check(R.state.M.assign[2]['C:a1'].closed === true, 'zavřená ambulance přežije nový návrh');
 
     // úprava nepřítomnosti kliknutím v mřížce
     R.setTab('abs');
@@ -99,6 +123,18 @@
     window.dispatchEvent(new Event('pagehide'));
     const saved = JSON.parse(localStorage.getItem('rozpis.month.2026-11'));
     check(saved && saved.services[1].ST === 'fialova' && Object.keys(saved.assign).length > 15, 'uloženo v localStorage');
+
+    // načtení zálohy ze souboru .json (jako po přetažení do okna)
+    const bk = { app: 'rozpis', version: 1, exported: new Date().toISOString(), settings: JSON.parse(JSON.stringify(R.state.S)), months: { '2026-11': saved } };
+    bk.settings.department = 'ZÁLOHA';
+    bk.months['2026-11'].notes = { 5: 'z PC sestry' };
+    window.confirm = () => true;
+    await R.openFile(new File([JSON.stringify(bk)], 'rozpis-zaloha.json', { type: 'application/json' }));
+    await new Promise(r => setTimeout(r, 100));
+    check(R.state.S.department === 'ZÁLOHA' && R.state.M.notes[5] === 'z PC sestry', 'záloha .json načtena');
+    await R.openFile(new File(['{"x":1}'], 'jiny.json'));
+    await new Promise(r => setTimeout(r, 100));
+    check(R.state.S.department === 'ZÁLOHA' && [...document.querySelectorAll('.toast')].some(t => t.textContent.indexOf('není záloha') >= 0), 'cizí .json odmítnut');
   } catch (e) {
     log.push('FAIL výjimka: ' + e + '\n' + (e.stack || ''));
   }
