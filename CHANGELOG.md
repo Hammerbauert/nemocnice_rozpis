@@ -4,7 +4,7 @@ Podstatné změny aplikace Rozpis, nejnovější nahoře.
 
 ## Verze 2.2 – 28. 11. 2026 – online verze a Google Disk
 
-- **Online verze** na GitHub Pages (https://rozpis.github.io/) –
+- **Online verze** na GitHub Pages (https://martinhub-tech.github.io/rozpis.github.io/) –
   funguje na počítači, tabletu i mobilu. Verze otevřená ze souboru funguje dál jako dřív.
 - **Ukládání na Google Disk.** Tlačítko *Google Disk* vlevo dole připojí váš účet Google.
   Nastavení a všechny měsíce se pak samy ukládají do souboru „Rozpis – data.json“ na vašem Disku

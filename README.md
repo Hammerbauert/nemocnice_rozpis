@@ -33,7 +33,7 @@ Kdo už zálohu má, obnoví tím nastavení i rozpracované měsíce.
 
 ## Online verze a Google Disk (více zařízení)
 
-Aplikace běží i online: **https://rozpis.github.io/** (počítač, tablet, mobil).
+Aplikace běží i online: **https://martinhub-tech.github.io/rozpis.github.io/** (počítač, tablet, mobil).
 Online verze umí data ukládat na **váš Google Disk**, takže je máte na každém zařízení
 a nemusíte nic stahovat ani nahrávat.
 
@@ -66,19 +66,15 @@ ale neobsahuje žádná skutečná data (výchozí nastavení má smyšlená jm�
 
 Online verze potřebuje dvě věci: zveřejnění přes GitHub Pages a „ID klienta“ od Googlu.
 
-**A. GitHub Pages na adrese rozpis.github.io**
+**A. GitHub Pages** – aplikace je v repozitáři `martinhub-tech/rozpis.github.io`.
+V něm *Settings → Pages → Build and deployment*: Source *Deploy from a branch*, Branch `main`,
+složka `/ (root)` → *Save*. Za minutu běží aplikace na **https://martinhub-tech.github.io/rozpis.github.io/**
+(`index.html` přesměruje na `Rozpis.html`).
 
-1. Na GitHubu vpravo nahoře **+ → New organization** → plán *Free* → název organizace **`rozpis`**
-   (adresa `xxx.github.io` patří účtu nebo organizaci `xxx`).
-2. Repozitář přesuňte do organizace a přejmenujte na **`rozpis.github.io`**:
-   *Settings → General → Danger Zone → Transfer ownership* → `rozpis`, pak *Repository name* → `rozpis.github.io`.
-   (Nebo v organizaci založte nový repozitář `rozpis.github.io` a nahrajte do něj obsah tohoto.)
-3. V repozitáři *Settings → Pages → Build and deployment*: Source *Deploy from a branch*,
-   Branch `main` (nebo větev s online verzí), složka `/ (root)` → *Save*.
-   Za minutu běží aplikace na **https://rozpis.github.io/** (`index.html` přesměruje na `Rozpis.html`).
-4. Ve svém počítači přesměrujte git na nové místo:
-   `git remote set-url origin git@github.com:rozpis/rozpis.github.io.git`
-   (GitHub staré adresy po přesunu chvíli přesměrovává, ale je lepší to změnit).
+> **Původ (origin) pro Google** je jen začátek adresy, bez cesty: u GitHub Pages vždy
+> `https://<účet>.github.io` – tady **`https://martinhub-tech.github.io`**. Kdyby se aplikace
+> přesunula jinam (jiný účet, vlastní doména), musí se nový původ přidat v bodě B6, jinak
+> Google při přihlášení hlásí **Error 400: origin_mismatch**.
 
 **B. Google Cloud – ID klienta OAuth** (jednou, cca 10 minut, zdarma). Vše pod účtem Google,
 na jehož Disk se mají data ukládat:
@@ -94,7 +90,7 @@ na jehož Disk se mají data ukládat:
 5. **Data Access → Add or remove scopes** → zaškrtněte `.../auth/drive.file`
    („See, edit, create, and delete only the specific Google Drive files you use with this app“) → *Update* → *Save*.
 6. **Clients → Create client** → Application type **Web application**, název `Rozpis web`,
-   **Authorized JavaScript origins** → *Add URI* → `https://rozpis.github.io`
+   **Authorized JavaScript origins** → *Add URI* → `https://martinhub-tech.github.io`
    (bez lomítka a cesty; pro zkoušení na vlastním počítači můžete přidat i `http://localhost:8000`) → *Create*.
 7. Zkopírujte **Client ID** (končí `.apps.googleusercontent.com`) do `src/config.js`
    (`googleClientId: '…'`), spusťte `python build.py`, změny commitněte a pošlete na GitHub.
