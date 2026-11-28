@@ -43,6 +43,7 @@
     M: null,
     wb: null, wbName: '', wbSheets: [],
     oddShowAll: false,
+    navMini: !!uiSaved.navMini,
   };
   state.M = loadMonth(uiSaved.y || defMonth.y, uiSaved.m || defMonth.m);
 
@@ -64,7 +65,7 @@
     clearTimeout(saveTimer);
     lsSet(KEY_SETTINGS, state.S);
     lsSet(KEY_MONTH + C.monthKey(state.M.year, state.M.month), state.M);
-    lsSet(KEY_UI, { y: state.M.year, m: state.M.month, tab: state.tab });
+    lsSet(KEY_UI, { y: state.M.year, m: state.M.month, tab: state.tab, navMini: state.navMini });
   }
   window.addEventListener('beforeunload', saveNow);
   window.addEventListener('pagehide', saveNow);
@@ -97,7 +98,45 @@
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
   function card(title, ...kids) { return h('section', { class: 'card' }, title ? h('h2', null, title) : null, kids); }
-  function btn(label, onclick, cls, title) { return h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick, title }, label); }
+  function btn(label, onclick, cls, title, ic) { return h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick, title }, ic ? icon(ic) : null, label); }
+
+  // ikony (vlastní jednoduché obrysy 24×24, kreslí se barvou textu)
+  const ICONS = {
+    abs: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M9.8 13.2l4.4 4.4M14.2 13.2l-4.4 4.4"/>',
+    svc: '<path d="M20 14.6A8.2 8.2 0 0 1 9.4 4 8.2 8.2 0 1 0 20 14.6z"/>',
+    roster: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M3 14.5h18M9 4v16M15 4v16"/>',
+    stats: '<path d="M4 20h16M7 16.5v-5M12 16.5V6.5M17 16.5v-8"/>',
+    settings: '<path d="M4 6h8.5M17.5 6H20M4 12h2.5M11.5 12H20M4 18h10.5M19.5 18h.5"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.2 1-1.2 1.8v.5M12 17.2v.1"/>',
+    download: '<path d="M12 4v11M7.5 10.5l4.5 4.5 4.5-4.5M5 20h14"/>',
+    upload: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14"/>',
+    left: '<path d="M14.5 6l-6 6 6 6"/>',
+    right: '<path d="M9.5 6l6 6-6 6"/>',
+    panel: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M15.5 10l-2 2 2 2"/>',
+    sparkles: '<path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6-4.6-1.7 4.6-1.7z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+    shuffle: '<path d="M3 7h3.2c2 0 3.2.9 4.2 2.7l2.6 4.6c1 1.8 2.2 2.7 4.2 2.7H21M3 17h3.2c1.4 0 2.4-.4 3.2-1.3M14.6 8.3c.8-.9 1.8-1.3 3.2-1.3H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+    eraser: '<path d="M7.5 20.5H20M5.4 14.6l8.9-8.9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11.6 18.4l-2 2H8.2l-2.8-2.8a2 2 0 0 1 0-3zM9.4 10.6l5 5"/>',
+    trash: '<path d="M4 7h16M10 11v5.5M14 11v5.5M6 7l.9 12.1A2 2 0 0 0 8.9 21h6.2a2 2 0 0 0 2-1.9L18 7M9 7V4.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.5.7 1.5 1.5V7"/>',
+    sheet: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 16.2h7M12 11v7.5"/>',
+    printer: '<path d="M7 9V3.5h10V9M7 17.5H5a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1.2"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8 5.4-5.5"/>',
+    alert: '<path d="M10.3 4.3L2.7 17.5a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0zM12 9.5v4.5M12 17.2v.1"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.1"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11.5v6M9.2 14.7L12 17.5l2.8-2.8"/>',
+    link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+    clipboard: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3.8c0-.4.4-.8.8-.8h4.4c.4 0 .8.4.8.8v.7M9 11h6M9 15h4"/>',
+    wand: '<path d="M4 20L15.5 8.5M13.5 6.5l2-2 4 4-2 2M8 3v3M6.5 4.5h3M19 14v3M17.5 15.5h3"/>',
+  };
+  function icon(name) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('class', 'ico');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = ICONS[name] || '';
+    return s;
+  }
   function selectEl(options, value, onchange, placeholder) {
     const s = h('select', { onchange: e => onchange(e.target.value) });
     if (placeholder != null) s.append(h('option', { value: '' }, placeholder));
@@ -118,9 +157,13 @@
   function dayTitle(cd) { return cd.dowName + ' ' + cd.day + '. ' + state.M.month + '.'; }
 
   function toast(msg, kind, ms) {
-    const t = h('div', { class: 'toast ' + (kind || '') }, msg);
+    const t = h('div', { class: 'toast ' + (kind || ''), role: 'status' },
+      icon(kind === 'error' || kind === 'warn' ? 'alert' : kind === 'ok' ? 'ok' : 'info'), h('span', null, msg));
     $('#toasts').append(t);
-    setTimeout(() => t.remove(), ms || (kind === 'error' ? 7000 : 3500));
+    // nejvýš 4 najednou – starší zmizí
+    const all = $('#toasts').children;
+    while (all.length > 4) all[0].remove();
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, ms || (kind === 'error' ? 7000 : 3500));
   }
 
   function downloadBlob(blob, name) {
@@ -147,34 +190,83 @@
   function field(label, control) { return h('label', { class: 'field' }, h('span', null, label), control); }
 
   // ===================================================================== render
+  // step = krok měsíčního postupu (1–3); sub = podtitul v záhlaví stránky
   const TABS = [
-    { id: 'abs', label: '1 Nepřítomnosti' },
-    { id: 'svc', label: '2 Služby' },
-    { id: 'roster', label: '3 Rozpis' },
-    { id: 'stats', label: 'Přehled' },
-    { id: 'settings', label: 'Nastavení' },
-    { id: 'help', label: 'Nápověda' },
+    { id: 'abs', label: 'Nepřítomnosti', step: 1, icon: 'abs', sub: 'Dovolené, stáže a další absence z tabulky nepřítomností' },
+    { id: 'svc', label: 'Služby', step: 2, icon: 'svc', sub: 'Služba starší a mladší na každý den měsíce' },
+    { id: 'roster', label: 'Rozpis', step: 3, icon: 'roster', sub: 'Denní provoz – Konz, JIP, ambulance a oddělení' },
+    { id: 'stats', label: 'Přehled', icon: 'stats', sub: 'Kolik služeb a pozic má který lékař' },
+    { id: 'settings', label: 'Nastavení', icon: 'settings', sub: 'Pozice, zaměstnanci, kompetence, ambulance a záloha' },
+    { id: 'help', label: 'Nápověda', icon: 'help', sub: 'Postup a pravidla, která aplikace hlídá' },
   ];
 
   function setTab(id) { state.tab = id; save(); render(); window.scrollTo(0, 0); }
 
+  let renderedTab = null;
   function render() {
     const c = ctx();
     const problems = C.checkMonth(c);
-    $('#monthLabel').textContent = C.monthTitle(state.M.year, state.M.month);
-    $('#tabs').replaceChildren(...TABS.map(t => h('button', { type: 'button', class: 'tab' + (state.tab === t.id ? ' active' : ''), onclick: () => setTab(t.id) }, t.label)));
+    const M = state.M;
     const nErr = problems.filter(p => p.sev === 'error').length, nWarn = problems.length - nErr;
-    const started = Object.values(state.M.services).some(s => s && (s.ST || s.ML)) || Object.keys(state.M.assign || {}).length > 0;
+    const started = Object.values(M.services).some(s => s && (s.ST || s.ML)) || Object.keys(M.assign || {}).length > 0;
+    const svcDone = c.cal.every(cd => M.services[cd.day] && M.services[cd.day].ST && M.services[cd.day].ML);
+    const stepDone = { abs: !!M.sheet, svc: svcDone, roster: Object.keys(M.assign || {}).length > 0 && !nErr };
+    const tab = TABS.find(t => t.id === state.tab) || TABS[0];
+
+    $('#monthLabel').textContent = C.monthTitle(M.year, M.month);
+    $('#pageTitle').textContent = tab.label;
+    $('#pageSub').textContent = tab.sub;
+    document.title = tab.label + ' · ' + C.monthTitle(M.year, M.month) + ' – Rozpis služeb';
+    const nav = [h('div', { class: 'nav-group' }, 'Postup měsíce')];
+    for (const t of TABS) {
+      if (t.id === 'stats') nav.push(h('div', { class: 'nav-group' }, 'Další'));
+      nav.push(h('button', {
+        type: 'button', class: 'nav-item' + (state.tab === t.id ? ' active' : ''), title: t.label,
+        'aria-current': state.tab === t.id ? 'page' : null, onclick: () => setTab(t.id),
+      }, icon(t.icon), h('span', { class: 'nav-label' }, t.label),
+      t.id === 'roster' && nErr ? h('span', { class: 'badge bad', title: nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb') }, String(nErr))
+        : t.step ? h('span', { class: 'step' + (stepDone[t.id] ? ' done' : ''), title: stepDone[t.id] ? 'Hotovo' : 'Krok ' + t.step }, stepDone[t.id] ? icon('check') : String(t.step))
+          : null));
+    }
+    $('#tabs').replaceChildren(...nav);
+    // akce stránky v záhlaví (výstupy rozpisu)
+    $('#pageActions').replaceChildren(...(state.tab === 'roster' ? [
+      btn('Export do Excelu', exportXlsx, 'soft', 'Stáhnout rozpis jako soubor .xlsx', 'sheet'),
+      btn('Tisk / PDF', printRoster, '', 'Vytisknout rozpis nebo ho uložit jako PDF', 'printer'),
+    ] : []));
     $('#status').replaceChildren(started ? h('button', {
       type: 'button', class: 'pill ' + (nErr ? 'bad' : nWarn ? 'meh' : 'good'), title: 'Kontrola pravidel – zobrazit v rozpisu',
       onclick: () => setTab('roster'),
-    }, nErr ? nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb') : '✔ bez chyb', nWarn ? ' · ' + nWarn + ' upozornění' : '')
-      : h('span', { class: 'pill neutral', title: 'Zadejte služby (záložka 2) a navrhněte rozpis (záložka 3)' }, 'rozpis zatím prázdný'));
+    }, icon(nErr || nWarn ? 'alert' : 'ok'), nErr ? nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb') : 'bez chyb', nWarn ? ' · ' + nWarn + ' upozornění' : '')
+      : h('span', { class: 'pill neutral', title: 'Zadejte služby (krok 2) a navrhněte rozpis (krok 3)' }, icon('info'), 'rozpis zatím prázdný'));
+
     const views = { abs: viewAbsences, svc: viewServices, roster: viewRoster, stats: viewStats, settings: viewSettings, help: viewHelp };
+    const main = $('#main');
+    // tabulky se posouvají uvnitř svého rámečku – po překreslení vrátit pozici
+    const keep = renderedTab === state.tab ? Array.from(main.querySelectorAll('.scroll'), s => [s.scrollTop, s.scrollLeft]) : [];
     const y = window.scrollY;
-    $('#main').replaceChildren((views[state.tab] || viewAbsences)(c, problems));
+    main.replaceChildren((views[state.tab] || viewAbsences)(c, problems));
+    main.querySelectorAll('.scroll').forEach((s, i) => { if (keep[i]) { s.scrollTop = keep[i][0]; s.scrollLeft = keep[i][1]; } });
     window.scrollTo(0, y);
+    renderedTab = state.tab;
   }
+
+  // postranní panel: ikony + zúžení (pamatuje se v prohlížeči)
+  // na úzké obrazovce (pod 1100 px) je panel zúžený vždy
+  const narrow = window.matchMedia ? window.matchMedia('(max-width: 1100px)') : { matches: false };
+  function applyNav() {
+    document.body.classList.toggle('nav-mini', !!state.navMini || narrow.matches);
+    document.body.classList.toggle('nav-forced', narrow.matches);
+  }
+  if (narrow.addEventListener) narrow.addEventListener('change', applyNav);
+  $('.brand-mark').append(icon('roster'));
+  $('#saveBackup').append(icon('download'), h('span', { class: 'nav-label' }, 'Uložit zálohu'));
+  $('#loadBackup').append(icon('upload'), h('span', { class: 'nav-label' }, 'Načíst zálohu'));
+  $('#navToggle').append(icon('panel'), h('span', { class: 'nav-label' }, 'Zúžit panel'));
+  $('#navToggle').addEventListener('click', () => { state.navMini = !state.navMini; applyNav(); save(); });
+  $('#prevMonth').append(icon('left'));
+  $('#nextMonth').append(icon('right'));
+  applyNav();
 
   function changeMonth(delta) {
     saveNow();
@@ -215,7 +307,7 @@
     openDialog('Vítejte v aplikaci Rozpis', [
       h('p', null, 'V tomto prohlížeči zatím nejsou žádná data.'),
       h('p', null, 'Máte zálohu (soubor .json z tlačítka „Uložit zálohu“)? Načtěte ji. Obnoví nastavení (zaměstnance, kompetence, ambulance) i rozpracované měsíce.'),
-      h('p', { class: 'muted' }, 'Bez zálohy začnete s ukázkovým nastavením a upravíte ho v záložce Nastavení. Zálohu lze načíst kdykoli tlačítkem „Načíst zálohu“ nahoře nebo přetažením souboru .json do okna.'),
+      h('p', { class: 'muted' }, 'Bez zálohy začnete s ukázkovým nastavením a upravíte ho v záložce Nastavení. Zálohu lze načíst kdykoli tlačítkem „Načíst zálohu“ vlevo dole nebo přetažením souboru .json do okna.'),
     ], [
       { label: 'Načíst zálohu ze souboru…', primary: true, onclick: pickBackup },
       { label: 'Začít s ukázkovým nastavením' },
@@ -349,6 +441,7 @@
       onchange: e => { const f = e.target.files[0]; if (f) loadWorkbookFile(f); e.target.value = ''; },
     });
     const drop = h('div', { class: 'dropzone', onclick: () => fileIn.click(), title: 'Vybrat soubor' },
+      h('span', { class: 'drop-ico' }, icon('upload')),
       h('strong', null, 'Přetáhněte sem soubor .xlsx'), ' nebo klikněte a vyberte ho',
       h('div', { class: 'muted' }, 'Tabulka nepřítomností stažená z Google disku: Soubor → Stáhnout → Microsoft Excel (.xlsx)'));
     ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -526,8 +619,8 @@
         h('p', { class: 'muted' }, 'V tabulce služeb označte řádky (den, služba starší, služba mladší), zkopírujte je (Ctrl+C) a vložte sem. Jména stačí příjmením nebo zkratkou, „Dr.“ nevadí.'),
         ta,
         h('div', { class: 'row', style: { marginTop: '8px' } },
-          btn('Načíst vložené služby', () => { if (importServicesText(ta.value)) ta.value = ''; }, 'primary'),
-          btn('Ze souboru xlsx…', () => fileIn.click()), fileIn)),
+          btn('Načíst vložené služby', () => { if (importServicesText(ta.value)) ta.value = ''; }, 'primary', null, 'clipboard'),
+          btn('Ze souboru xlsx…', () => fileIn.click(), '', null, 'file'), fileIn)),
       card('Úpravy',
         h('div', { class: 'row' }, h('span', null, 'Služba v posledním dni předchozího měsíce (kvůli volnu 1. den):')),
         h('div', { class: 'row' },
@@ -538,8 +631,8 @@
             const r = C.fillServices(ctx(), { seed: Math.floor(Math.random() * 1e6) + 1 });
             M.services = r.services; save(); render();
             toast(r.filled.length ? 'Doplněno ' + r.filled.length + ' služeb – zkontrolujte je.' : 'Není co doplnit (nebo nikdo nemůže).', r.filled.length ? 'ok' : 'warn');
-          }, '', 'Návrh pro prázdné dny: lékař s kompetencí, přítomný, bez služby den předem a den poté, rovnoměrně'),
-          btn('Vymazat všechny služby', () => { if (confirm('Vymazat všechny služby v tomto měsíci?')) { M.services = {}; save(); render(); } }, 'danger')),
+          }, '', 'Návrh pro prázdné dny: lékař s kompetencí, přítomný, bez služby den předem a den poté, rovnoměrně', 'wand'),
+          btn('Vymazat všechny služby', () => { if (confirm('Vymazat všechny služby v tomto měsíci?')) { M.services = {}; save(); render(); } }, 'ghost danger', null, 'trash')),
         h('p', { class: 'muted small' }, 'Sloupec „Volno“ označuje dny bez denního provozu (víkendy a svátky se nastaví samy; zaškrtnutím přidáte např. ředitelské volno).'))));
 
     const thead = h('thead', null, h('tr', null, ['Datum', 'Den', 'Volno', 'Služba starší', 'Služba mladší', 'Kontrola'].map(t => h('th', null, t))));
@@ -595,15 +688,15 @@
         'JIP mladší měsíce' + (jp.length ? ' (' + C.juniorLabel(S) + ')' : '') + ':',
         selectEl(juniorOpts, M.jipJunior || '', v => { M.jipJunior = v || null; save(); render(); }, '— nevybráno —')),
       h('span', { class: 'sep' }),
-      btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech. Ručně nastavené buňky (modrý roh) zůstanou.'),
-      btn('Jiná varianta', () => propose((M.seed || 0) + 1), '', 'Jiný návrh se stejnými pravidly'),
-      btn('Vymazat neuzamčené', () => { clearAssign(false); }, '', 'Smaže automaticky navržené buňky, ručně nastavené ponechá'),
-      btn('Vymazat vše', () => { if (confirm('Smazat celý denní provoz včetně ručních úprav?')) clearAssign(true); }, 'danger'),
-      h('span', { class: 'sep' }),
-      btn('Export do Excelu', exportXlsx, 'primary'),
-      btn('Tisk / PDF', printRoster),
-      !M.sheet ? h('span', { class: 'note-warn' }, '⚠ nejsou načtené nepřítomnosti') : null,
-      !nSvc ? h('span', { class: 'note-warn' }, '⚠ nejsou zadané služby') : null));
+      btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech. Ručně nastavené buňky (modrý roh) zůstanou.', 'sparkles'),
+      btn('Jiná varianta', () => propose((M.seed || 0) + 1), '', 'Jiný návrh se stejnými pravidly', 'shuffle'),
+      btn('Vymazat neuzamčené', () => { clearAssign(false); }, 'ghost', 'Smaže automaticky navržené buňky, ručně nastavené ponechá', 'eraser'),
+      btn('Vymazat vše', () => { if (confirm('Smazat celý denní provoz včetně ručních úprav?')) clearAssign(true); }, 'ghost danger', 'Smaže celý denní provoz včetně ručních úprav', 'trash')));
+    if (!M.sheet || !nSvc) {
+      out.append(h('div', { class: 'banner warn no-print' }, icon('alert'), h('span', null,
+        !M.sheet ? 'Nejsou načtené nepřítomnosti – návrh nebude vědět o dovolených. ' : '',
+        !nSvc ? 'Nejsou zadané služby – návrh nebude hlídat volno po službě.' : '')));
+    }
 
     // přehled problémů (seskupený podle textu)
     const groups = new Map();
@@ -616,13 +709,15 @@
     const list = Array.from(groups.values()).sort((a, b) => (a.sev === b.sev ? a.days[0] - b.days[0] : (a.sev === 'error' ? -1 : 1)));
     const nErr = problems.filter(p => p.sev === 'error').length, nWarn = problems.length - nErr;
     if (problems.length) {
-      out.append(h('details', { class: 'card problems-box no-print', open: nErr ? true : null },
-        h('summary', null, 'Kontrola pravidel: ', nErr ? h('span', { class: 'msg-err' }, nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb')) : 'bez chyb',
-          nWarn ? [' · ', h('span', { class: 'msg-warn' }, nWarn + ' upozornění')] : null),
+      out.append(h('details', { class: 'card problems-box no-print' + (nErr ? ' has-err' : ''), open: nErr ? true : null },
+        h('summary', null, icon(nErr ? 'alert' : 'info'), h('span', null, 'Kontrola pravidel'),
+          nErr ? h('span', { class: 'chip bad' }, nErr + ' ' + plural(nErr, 'chyba', 'chyby', 'chyb')) : h('span', { class: 'chip good' }, 'bez chyb'),
+          nWarn ? h('span', { class: 'chip meh' }, nWarn + ' upozornění') : null,
+          h('span', { class: 'spacer' }), h('span', { class: 'muted small hint' }, 'kliknutím na řádek přejdete na den')),
         h('ul', { class: 'problems' }, list.map(g => h('li', { class: g.sev, onclick: () => flashRow(g.days[0]), title: 'Přejít na den' },
           h('b', null, g.days.map(d => d + '.').join(', ') + ' ' + M.month + '. '), g.msg)))));
     } else {
-      out.append(h('div', { class: 'card no-print', style: { color: 'var(--ok)' } }, '✔ Všechna pravidla jsou splněna.'));
+      out.append(h('div', { class: 'banner ok no-print' }, icon('ok'), h('span', null, 'Všechna pravidla jsou splněna.')));
     }
 
     const thead = h('thead', null, h('tr', null, model.cols.map(col => h('th', { class: 'c-' + col.kind }, col.label))));
@@ -653,8 +748,13 @@
       h('div', { class: 'print-only print-month' }, C.monthTitle(M.year, M.month)),
       h('div', { class: 'scroll' }, h('table', { class: 'grid roster' }, thead, tbody)),
       halfNote ? h('p', { class: 'print-only print-note' }, halfNote) : null,
-      h('p', { class: 'muted small no-print' }, 'Kliknutím na buňku ji upravíte. Modrý roh = ručně nastaveno (návrh ji nezmění). ' + halfNote +
-        ' Ambulanci, která se ten den ruší, označte v jejím dialogu jako „zavřeno“. Červeně = porušené pravidlo, žlutě = upozornění (podrobnosti po najetí myší).')));
+      h('div', { class: 'legend no-print' },
+        h('span', null, h('i', { class: 'lg-locked' }), 'ručně nastaveno (návrh ji nezmění)'),
+        h('span', null, h('i', { class: 'lg-err' }), 'porušené pravidlo'),
+        h('span', null, h('i', { class: 'lg-warn' }), 'upozornění'),
+        h('span', null, h('i', { class: 'lg-off' }), 'víkend / svátek')),
+      h('p', { class: 'muted small no-print' }, 'Kliknutím na buňku ji upravíte, podrobnosti problému ukáže najetí myší. ' + halfNote +
+        ' Ambulanci, která se ten den ruší, označte v jejím dialogu jako „zavřeno“.')));
     return out;
   }
 
@@ -875,14 +975,14 @@
 
     const usualPosOpts = [{ value: C.JUNIOR, label: '★ JIP mladší měsíce' }]
       .concat(S.employees.map(e => ({ value: e.id, label: e.surname + ' (' + e.abbr + ')' })));
-    out.append(h('div', { class: 'cols2' },
+    out.append(h('div', { class: 'cols2 fit-right' },
       card('Obecné', h('div', { class: 'form-grid' },
-        h('span', null, 'Oddělení (nadpis rozpisu)'), bindText(S, 'department'),
-        h('span', null, 'Min. lékařů na JIP (každý půlden)'), bindNumber(S, 'jipMin', 1, 6),
-        h('span', null, 'Min. lékařů na oddělení'), bindNumber(S, 'oddMin', 0, 30),
-        h('span', null, 'Zobrazit sloupec Oddělení'), bindCheck(S, 'showOdd'),
-        h('span', null, 'Dopoledne / odpoledne v rozpisu'),
-        selectEl(C.HALF_VIEWS.map(o => ({ value: o.code, label: o.label })), S.halfView, v => { S.halfView = v; save(); }))),
+        h('label', { class: 'field wide' }, h('span', null, 'Oddělení (nadpis rozpisu)'), bindText(S, 'department')),
+        field('Min. lékařů na JIP (každý půlden)', bindNumber(S, 'jipMin', 1, 6)),
+        field('Min. lékařů na oddělení', bindNumber(S, 'oddMin', 0, 30)),
+        h('label', { class: 'field wide' }, h('span', null, 'Dopoledne / odpoledne v rozpisu'),
+          selectEl(C.HALF_VIEWS.map(o => ({ value: o.code, label: o.label })), S.halfView, v => { S.halfView = v; save(); })),
+        h('label', { class: 'check wide' }, bindCheck(S, 'showOdd'), 'Zobrazit sloupec Oddělení'))),
       card('Pozice denního provozu',
         h('div', { class: 'scroll' }, h('table', { class: 'grid pos-grid' }, h('thead', null, h('tr', null,
           h('th', null, 'Název sloupce'), h('th', null, 'Požadovaná kompetence'), h('th', null, 'Povinná'),
@@ -926,16 +1026,16 @@
           if (confirm('Odstranit zaměstnance ' + C.fullName(e) + '? (V uložených rozpisech zůstane jako neznámý.)')) {
             S.employees.splice(S.employees.indexOf(e), 1); save(); render();
           }
-        }, 'small danger', 'Odstranit'))]);
+        }, 'small icon-only danger', 'Odstranit'))]);
       return tr;
     });
     out.append(card('Zaměstnanci a kompetence',
       h('p', { class: 'muted' }, 'Zaškrtněte, co kdo smí dělat. Jméno se páruje s tabulkami podle příjmení, zkratky nebo „jiných jmen“ (bez ohledu na diakritiku a titul). Pracovní dny: kdy lékař chodí do práce (zkrácené úvazky). Preferuje: kam ho návrh dává přednostně (např. stálí lékaři JIP). Výchozí kompetence jsou odhadnuté z listopadového rozpisu – zkontrolujte je.'),
       h('div', { class: 'scroll' }, h('table', { class: 'grid emp-grid' }, h('thead', null, head), h('tbody', null, body))),
-      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('+ Přidat zaměstnance', () => {
+      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Přidat zaměstnance', () => {
         const name = prompt('Příjmení nového zaměstnance:');
         if (name && name.trim()) { S.employees.push(C.newEmployee(S, name.trim())); save(); render(); }
-      }))));
+      }, '', null, 'plus'))));
 
     // ambulance
     const usualOpts = S.employees.map(e => ({ value: e.id, label: C.fullName(e) }));
@@ -944,15 +1044,15 @@
       h('td', null, selectEl([1, 2, 3, 4, 5].map(d => ({ value: String(d), label: C.ISO_DOW_LABEL[d] })), String(a.dow), v => { a.dow = Number(v); save(); })),
       h('td', null, selectEl([{ value: 'AM', label: 'dopoledne' }, { value: 'PM', label: 'odpoledne' }], a.half, v => { a.half = v; save(); render(); })),
       h('td', null, selectEl(usualOpts, a.usual || '', v => { a.usual = v || null; save(); }, '—')),
-      h('td', null, btn('✕', () => { S.clinics.splice(S.clinics.indexOf(a), 1); save(); render(); }, 'small danger', 'Odstranit'))));
+      h('td', null, btn('✕', () => { S.clinics.splice(S.clinics.indexOf(a), 1); save(); render(); }, 'small icon-only danger', 'Odstranit'))));
     out.append(card('Ambulance (pevný týdenní rozpis)',
       h('p', { class: 'muted' }, 'Každý řádek = jedna ambulance v daný den a půlden, obsazená jedním lékařem s kompetencí stejného názvu (sloupce v tabulce zaměstnanců). Potřebuje-li ambulance dva lékaře, přidejte řádek dvakrát. ' +
         '„Obvykle“ = lékař, kterého návrh na ambulanci dá. Ambulance bez obvyklého lékaře (nebo když obvyklý lékař nemůže) zůstane v rozpisu „neobsazeno“; ručně ji lze obsadit kliknutím na buňku. ' +
         'Zrušenou ambulanci označíte v rozpisu kliknutím na buňku → „Zavřeno“.'),
       h('table', { class: 'grid' }, h('thead', null, h('tr', null, ['Ambulance', 'Den', 'Půlden', 'Obvykle', ''].map(t => h('th', null, t)))), h('tbody', null, clinicRows)),
-      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('+ Přidat ambulanci', () => {
+      h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Přidat ambulanci', () => {
         S.clinics.push({ id: 'a' + Date.now().toString(36), name: 'Nová ambulance', dow: 1, half: 'AM', usual: null }); save(); render();
-      })),
+      }, '', null, 'plus')),
       h('label', { class: 'check', style: { marginTop: '10px' } }, bindCheck(S, 'clinicSubstitute'),
         'Když obvyklý lékař chybí nebo nemůže, navrhnout zástup (jiného lékaře s kompetencí pro ambulanci)')));
 
@@ -975,21 +1075,21 @@
     // záloha
     const bkIn = h('input', { type: 'file', accept: '.json', style: { display: 'none' }, onchange: e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; } });
     out.append(card('Záloha a přenos na jiný počítač',
-      h('p', { class: 'muted' }, 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor .json (tlačítka zde nebo nahoře v liště; zálohu lze také přetáhnout do okna).'),
+      h('p', { class: 'muted' }, 'Nastavení i rozpracované měsíce se ukládají jen v tomto prohlížeči na tomto počítači. Pro přenos nebo zálohu použijte soubor .json (tlačítka zde nebo vlevo dole v postranním panelu; zálohu lze také přetáhnout do okna).'),
       h('div', { class: 'row' },
-        btn('Stáhnout zálohu (vše)', () => exportBackup(true), 'primary'),
-        btn('Stáhnout jen nastavení', () => exportBackup(false)),
-        btn('Načíst zálohu ze souboru .json…', () => bkIn.click()), bkIn),
+        btn('Stáhnout zálohu (vše)', () => exportBackup(true), 'primary', null, 'download'),
+        btn('Stáhnout jen nastavení', () => exportBackup(false), '', null, 'download'),
+        btn('Načíst zálohu ze souboru .json…', () => bkIn.click(), '', null, 'upload'), bkIn),
       h('div', { class: 'row' },
         btn('Smazat data měsíce ' + C.monthTitle(state.M.year, state.M.month), () => {
           if (confirm('Smazat nepřítomnosti, služby a rozpis pro ' + C.monthTitle(state.M.year, state.M.month) + '?')) {
             lsDel(KEY_MONTH + C.monthKey(state.M.year, state.M.month));
             state.M = C.newMonth(state.M.year, state.M.month); save(); render();
           }
-        }, 'danger'),
+        }, 'ghost danger', null, 'trash'),
         btn('Obnovit výchozí nastavení', () => {
           if (confirm('Vrátit nastavení (zaměstnanci, kompetence, ambulance…) do výchozího stavu?')) { state.S = C.defaultSettings(); save(); render(); }
-        }, 'danger'))));
+        }, 'ghost danger', null, 'trash'))));
     return out;
   }
 
@@ -1040,11 +1140,11 @@
     const li = t => h('li', null, t);
     return h('div', { class: 'view help' }, card('Jak na to',
       h('ol', null,
-        li('Nahoře vyberte měsíc (◀ ▶).'),
-        li('Záložka 1 Nepřítomnosti: přetáhněte tabulku nepřítomností (.xlsx stažený z Google disku) nebo zadejte odkaz na Google tabulku. List pro daný měsíc se najde sám. Kliknutím na buňku lze nepřítomnost upravit (např. jen dopoledne).'),
-        li('Záložka 2 Služby: vložte služby starší/mladší zkopírované z tabulky služeb (Ctrl+C → Ctrl+V), nebo je vyberte ručně. Konflikty se ukážou hned.'),
-        li('Záložka 3 Rozpis: vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“. Návrh obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše. Zrušenou ambulanci označte v jejím dialogu jako „Zavřeno“.'),
-        li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“.')),
+        li('Vpravo nahoře vyberte měsíc (šipkami ‹ ›).'),
+        li('Krok 1 Nepřítomnosti: přetáhněte tabulku nepřítomností (.xlsx stažený z Google disku) nebo zadejte odkaz na Google tabulku. List pro daný měsíc se najde sám. Kliknutím na buňku lze nepřítomnost upravit (např. jen dopoledne).'),
+        li('Krok 2 Služby: vložte služby starší/mladší zkopírované z tabulky služeb (Ctrl+C → Ctrl+V), nebo je vyberte ručně. Konflikty se ukážou hned.'),
+        li('Krok 3 Rozpis: vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“. Návrh obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše. Zrušenou ambulanci označte v jejím dialogu jako „Zavřeno“.'),
+        li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“ (vpravo nahoře v kroku Rozpis).')),
       h('h3', null, 'Pravidla, která aplikace hlídá'),
       h('ul', null,
         li('Každý den služba starší i mladší, každá lékařem s odpovídající kompetencí; nikdo nemá obě služby v jednom dni.'),
@@ -1059,7 +1159,7 @@
         li('Na oddělení nesmí být lékař, který má ten den JIP.'),
         li('O víkendech a svátcích se obsazují jen služby.')),
       h('h3', null, 'Ukládání a záloha'),
-      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač: tlačítko „Uložit zálohu“ nahoře stáhne soubor .json, „Načíst zálohu“ ho obnoví (soubor lze také přetáhnout do okna). Tabulky na Google disku aplikace nikdy nemění.')));
+      h('p', null, 'Vše se ukládá průběžně do prohlížeče na tomto počítači. Pro přenos na jiný počítač: tlačítko „Uložit zálohu“ vlevo dole stáhne soubor .json, „Načíst zálohu“ ho obnoví (soubor lze také přetáhnout do okna). Tabulky na Google disku aplikace nikdy nemění.')));
   }
 
   // ================================================================= export

@@ -44,7 +44,7 @@ gjs tests/test_core.js       ← ověří, že pravidla stále platí
    ```
 
 4. Náhoda: generátor [`mulberry32`](src/core.js#L131) se semínkem (seed).
-   Semínko vybírá [app.js:538](src/app.js#L538) náhodně při každém kliknutí, proto každé
+   Semínko vybírá [app.js:631](src/app.js#L631) náhodně při každém kliknutí, proto každé
    kliknutí může dát jiný výsledek.
 
 ### Váhy – `SERVICE_WEIGHTS` ([core.js:96](src/core.js#L96))
@@ -61,7 +61,7 @@ gjs tests/test_core.js       ← ověří, že pravidla stále platí
 | Chci | Úprava |
 |---|---|
 | Více náhody | `random` zvýšit, např. na 15. Při 3 náhoda jen rozhoduje mezi lékaři se stejným počtem služeb. Nad 10 může přebít rozdíl jedné služby. |
-| Žádnou náhodu, pokaždé stejný výsledek | `random: 0`, nebo pevné semínko v [app.js:538](src/app.js#L538): `{ seed: 1 }` |
+| Žádnou náhodu, pokaždé stejný výsledek | `random: 0`, nebo pevné semínko v [app.js:631](src/app.js#L631): `{ seed: 1 }` |
 | Přísněji stejný počet služeb | `perService` zvýšit (nebo `random` snížit) |
 | Víkendy rozdělit rovnoměrněji | `perWeekend` zvýšit |
 | Služby ob den spíš nedávat | `nearby` zvýšit, např. na 15 |
@@ -130,7 +130,7 @@ Záporné číslo = přednost, kladné = penalizace.
 | Chci | Úprava |
 |---|---|
 | Varianty víc odlišné | `variantNoise` zvýšit na 20–30. Nad ~40 začne náhoda přebíjet přednostní lékaře (−25) a celodenní obsazení (−40). |
-| Náhodu už u prvního návrhu | v [app.js:598](src/app.js#L598) `propose(0)` → `propose(1 + Math.floor(Math.random() * 1000))` |
+| Náhodu už u prvního návrhu | v [app.js:691](src/app.js#L691) `propose(0)` → `propose(1 + Math.floor(Math.random() * 1000))` |
 | Konz rozdělit rovnoměrněji | `konzCount` zvýšit |
 | Méně dělených dnů (Erb/Muš) | `sameAllDay` víc záporné, `splitDay` vyšší |
 | Ei / Fia na JIP 1 / 2 ještě silněji | `posUsual` víc záporné (−40) |
