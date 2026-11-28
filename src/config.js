@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   root.ROZPIS_CONFIG = Object.assign({
-    googleClientId: '674730267302-aqlnlshd57t1q4kho23nupceivc6jrus.apps.googleusercontent.com',
+    googleClientId: '',
     onlineUrl: 'https://martinhub-tech.github.io/rozpis.github.io/',
     driveFileName: 'Rozpis – data.json',
   }, root.ROZPIS_CONFIG || {}); // (testy mohou hodnoty nastavit předem)
