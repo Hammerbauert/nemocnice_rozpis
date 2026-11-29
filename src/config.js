@@ -14,7 +14,7 @@
   'use strict';
   root.ROZPIS_CONFIG = Object.assign({
     googleClientId: '',
-    googleApiKey: '',
+    googleApiKey: 'AIzaSyCFncGc5WXB0j7KbfLu6m1fdgz4SYWd0cA',
     onlineUrl: 'https://martinhub-tech.github.io/rozpis.github.io/',
     driveFileName: 'Rozpis – data.json',
   }, root.ROZPIS_CONFIG || {}); // (testy mohou hodnoty nastavit předem)
